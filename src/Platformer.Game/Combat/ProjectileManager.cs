@@ -5,6 +5,7 @@ using Platformer.Game.Combat.Projectiles;
 using Platformer.Game.World;
 using Platformer.Game.Hazards;
 using Platformer.Game.Entities.Enemies;
+using Platformer.Game.Entities;
 
 namespace Platformer.Game.Combat;
 
@@ -21,36 +22,23 @@ public class ProjectileManager
         GameTime gameTime,
         IReadOnlyList<IPlatform> platforms,
         IReadOnlyList<Spike> spikes,
-        IReadOnlyList<Enemy> enemies
+        IReadOnlyList<Enemy> enemies,
+        Player player,
+        Rectangle levelBounds
     )
     {
         foreach (Projectile projectile in _projectiles)
         {
-            projectile.Update(gameTime);
-
-            foreach (IPlatform platform in platforms)
+            if (projectile is Wave wave)
             {
-                if (platform.IsOneWay)
-                    continue;
-
-                if (projectile.Hitbox.Intersects(platform.Bounds))
-                {
-                    projectile.OnCollision();
-                    break;
-                }
-            }
-
-            if (!projectile.IsActive)
+                UpdateWave(wave, gameTime, platforms, spikes, player);
                 continue;
-            
-            foreach (Spike spike in spikes)
-            {
-                if (spike.Touches(projectile.Hitbox))
-                {
-                    projectile.OnCollision();
-                    break;
-                }
             }
+
+            projectile.Update(gameTime);
+            if (!levelBounds.Intersects(projectile.Hitbox) ||
+                TouchesTerrain(projectile.Hitbox, platforms, spikes))
+                projectile.OnCollision();
 
             if (!projectile.IsActive)
                 continue;
@@ -72,6 +60,53 @@ public class ProjectileManager
         _projectiles.RemoveAll(p => !p.IsActive);
     }
 
+    private static void UpdateWave(
+        Wave wave,
+        GameTime gameTime,
+        IReadOnlyList<IPlatform> platforms,
+        IReadOnlyList<Spike> spikes,
+        Player player
+    )
+    {
+        // Sample at most one pixel of travel at a time so fast waves cannot skip thin obstacles.
+        float distance = wave.Velocity.Length() * (float)gameTime.ElapsedGameTime.TotalSeconds;
+        int steps = Math.Max(1, (int)MathF.Ceiling(distance));
+        var stepTime = new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime / steps);
+
+        for (int step = 0; step < steps && wave.IsActive; step++)
+        {
+            wave.Update(stepTime);
+            bool blocked = TouchesTerrain(wave.Hitbox, platforms, spikes);
+            int damage = wave.ResolveHit(player.Hitbox, blocked);
+            if (damage > 0)
+                player.TakeDamage(damage);
+
+            if (blocked)
+                wave.OnCollision();
+        }
+    }
+
+    private static bool TouchesTerrain(
+        Rectangle hitbox,
+        IReadOnlyList<IPlatform> platforms,
+        IReadOnlyList<Spike> spikes
+    )
+    {
+        foreach (IPlatform platform in platforms)
+        {
+            if (!platform.IsOneWay && hitbox.Intersects(platform.Bounds))
+                return true;
+        }
+
+        foreach (Spike spike in spikes)
+        {
+            if (spike.Touches(hitbox))
+                return true;
+        }
+
+        return false;
+    }
+
     public void Draw(
         SpriteBatch spriteBatch,
         Texture2D pixel
@@ -85,6 +120,9 @@ public class ProjectileManager
 
     public void Clear()
     {
+        foreach (Projectile projectile in _projectiles)
+            projectile.OnCollision();
+
         _projectiles.Clear();
     }
 }

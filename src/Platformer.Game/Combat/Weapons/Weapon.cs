@@ -32,7 +32,7 @@ public abstract class Weapon
         _cooldown = 0f;
     }
 
-    public Projectile? TryFire(Vector2 origin, Vector2 direction)
+    public virtual Projectile? TryFire(Vector2 origin, Vector2 direction)
     {
         if (_cooldown > 0f)
             return null;

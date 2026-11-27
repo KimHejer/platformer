@@ -75,7 +75,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                "level_01.json"
+                // "level_00.json"
+                "boss_01.json"
             )
         );
 
@@ -278,7 +279,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             gameTime, 
             _level.Platforms, 
             _level.Spikes, 
-            _level.Enemies);
+            _level.Enemies,
+            _player,
+            new Rectangle(0, 0, _level.Width, _level.Height));
 
 
         foreach (Enemy enemy in _level.Enemies)
@@ -292,6 +295,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 {
                     _player.Kill();
                 }
+
+                if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
+                    _projectileManager.Add(wave);
 
                 continue;
             }
@@ -548,12 +554,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
             0f
         );
 
-        //Only for testing, shows the player hitbox
-        _spriteBatch.Draw(
-            _pixel,
-            _player.Hitbox,
-            Color.Red * 0.35f
-        );
+        // //Only for testing, shows the player hitbox
+        // _spriteBatch.Draw(
+        //     _pixel,
+        //     _player.Hitbox,
+        //     Color.Red * 0.35f
+        // );
 
         if (!_player.IsDead)
         {
