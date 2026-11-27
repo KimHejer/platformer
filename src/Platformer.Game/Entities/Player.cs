@@ -13,6 +13,7 @@ public class Player
 
     public const int Width = 35;
     public const int Height = 60;
+    public Vector2 Center => Position + new Vector2(Width / 2f, Height / 2f);
 
     private const float MoveSpeed = 300f;
     private const float GravityAcceleration = Gravity.Acceleration;

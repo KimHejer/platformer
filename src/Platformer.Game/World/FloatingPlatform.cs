@@ -10,6 +10,7 @@ public class FloatingPlatform : SoftPlatform
     private readonly IPlatformMovement _movement;
 
     public Vector2 Position { get; private set; }
+    public Vector2 CollisionPosition => Position + _collisionOffset.ToVector2();
     public Vector2 Delta { get; private set; }
 
     public FloatingPlatform(
@@ -49,10 +50,7 @@ public class FloatingPlatform : SoftPlatform
 
     public void Update(GameTime gameTime)
     {
-        Vector2 previousPosition = new(
-            Bounds.X,
-            Bounds.Y
-        );
+        Vector2 previousPosition = Position;
 
         Position = _movement.Update(Position, gameTime);
 
@@ -63,10 +61,7 @@ public class FloatingPlatform : SoftPlatform
             Bounds.Height
         );
 
-        Delta = new Vector2(
-            Bounds.X,
-            Bounds.Y
-        ) - previousPosition;
+        Delta = Position - previousPosition;
     }
 
     public void Reset()

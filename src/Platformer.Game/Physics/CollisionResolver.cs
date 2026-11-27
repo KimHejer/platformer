@@ -96,30 +96,29 @@ public static class CollisionResolver
                 continue;
 
             Rectangle bounds = platform.Bounds;
+            FloatingPlatform? moving = platform as FloatingPlatform;
+            Vector2 platformPosition = moving?.CollisionPosition ?? bounds.Location.ToVector2();
+            float platformTop = platformPosition.Y;
 
             bool horizontalOverlap =
-                position.X < bounds.Right &&
-                position.X + Player.Width > bounds.Left;
+                position.X < platformPosition.X + bounds.Width &&
+                position.X + Player.Width > platformPosition.X;
 
             if (!horizontalOverlap)
                 continue;
 
             float playerBottom = position.Y + Player.Height;
+            float previousTop = platformTop - (moving?.Delta.Y ?? 0f);
 
             if (platform == previousSupport &&
                 velocity.Y >= 0f)
             {
-                float previousPlatformTop = bounds.Top;
-
-                if (platform is FloatingPlatform moving)
-                    previousPlatformTop -= moving.Delta.Y;
-
                 bool wasStanding =
-                    MathF.Abs(playerBottom - previousPlatformTop) <= 2f;
+                    MathF.Abs(playerBottom - previousTop) <= 2f;
 
                 if (wasStanding)
                 {
-                    float allowedMoveY = bounds.Top - playerBottom;
+                    float allowedMoveY = platformTop - playerBottom;
 
                     if (allowedMoveY <= moveY)
                     {
@@ -132,14 +131,9 @@ public static class CollisionResolver
 
             if (velocity.Y >= 0f)
             {
-                float previousTop = bounds.Top;
-
-                if (platform is FloatingPlatform moving)
-                    previousTop -= moving.Delta.Y;
-
                 float relativeMoveY =
                     velocity.Y * deltaTime +
-                    previousTop - bounds.Top;
+                    previousTop - platformTop;
 
                 bool crossedTop =
                     playerBottom <= previousTop + 0.01f &&
@@ -148,9 +142,10 @@ public static class CollisionResolver
                 if (crossedTop)
                 {
                     float allowedMoveY =
-                        bounds.Top - playerBottom;
+                        platformTop - playerBottom;
 
-                    if (allowedMoveY <= moveY)
+                    if (allowedMoveY < moveY ||
+                        (allowedMoveY == moveY && (landingPlatform == null || landingPlatform != previousSupport)))
                     {
                         moveY = allowedMoveY;
                         landingPlatform = platform;

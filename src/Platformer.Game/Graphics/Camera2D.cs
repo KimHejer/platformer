@@ -1,4 +1,3 @@
-using System.Runtime.Intrinsics.X86;
 using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.Graphics;
@@ -21,10 +20,10 @@ public class Camera2D
         _viewportHeight = viewportHeight;
     }
 
-    public void Update(Rectangle target, int levelWidth, int levelHeight)
+    public void Update(Vector2 target, int levelWidth, int levelHeight)
     {
-        float targetX = target.Center.X;
-        float targetY = target.Center.Y;
+        float targetX = target.X;
+        float targetY = target.Y;
 
         float left = Position.X + _viewportWidth * LeftBoundary;
         float right = Position.X + _viewportWidth * RightBoundary;

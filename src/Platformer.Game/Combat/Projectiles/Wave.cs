@@ -7,21 +7,20 @@ public sealed class Wave : Projectile
 {
     private const int Span = 48;
     private const int Thickness = 12;
-    private const float Lifetime = 3f;
-
-    private float _remainingLifetime = Lifetime;
+    private float _remainingLifetime;
     private int _peakOverlap;
 
-    public Wave(Vector2 center, Vector2 velocity, int damage)
-        : this(center, velocity, damage, MathF.Abs(velocity.X) >= MathF.Abs(velocity.Y))
+    public Wave(Vector2 center, Vector2 velocity, int damage, float lifetime = 3f)
+        : this(center, velocity, damage, lifetime, MathF.Abs(velocity.X) >= MathF.Abs(velocity.Y))
     {
     }
 
-    private Wave(Vector2 center, Vector2 velocity, int damage, bool travelsMostlyHorizontally)
+    private Wave(Vector2 center, Vector2 velocity, int damage, float lifetime, bool travelsMostlyHorizontally)
         : base(center, velocity, travelsMostlyHorizontally ? Thickness : Span,
             travelsMostlyHorizontally ? Span : Thickness, damage)
     {
         Position -= new Vector2(Width, Height) / 2f;
+        _remainingLifetime = lifetime;
     }
 
     public override void Update(GameTime gameTime)

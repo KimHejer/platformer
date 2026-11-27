@@ -40,28 +40,21 @@ public sealed class PlatformRenderer : IDisposable
     {
         foreach (PlatformInstance instance in instances)
         {
-            Rectangle collision = instance.Definition.CollisionBounds;
-            Rectangle bounds = instance.Platform.Bounds;
-
-            Rectangle destination = new(
-                bounds.X - collision.X,
-                bounds.Y - collision.Y,
-                instance.Definition.Size.X,
-                instance.Definition.Size.Y
-            );
+            Vector2 position = instance.Platform.Position;
+            Vector2 size = instance.Definition.Size.ToVector2();
 
             switch (instance.Definition.Visual)
             {
                 case SpritePlatformVisual sprite:
+                    Texture2D texture = GetSprite(sprite.TexturePath);
                     batch.Draw(
-                        GetSprite(sprite.TexturePath),
-                        destination,
-                        Color.White
+                        texture, position, null, Color.White, 0f, Vector2.Zero,
+                        size / texture.Bounds.Size.ToVector2(), SpriteEffects.None, 0f
                     );
                     break;
 
                 case TiledPlatformVisual tiled:
-                    DrawTile(batch, tiled.RawGid, destination);
+                    DrawTile(batch, tiled.RawGid, position, size);
                     break;
 
                 default:
@@ -117,7 +110,8 @@ public sealed class PlatformRenderer : IDisposable
     private void DrawTile(
         SpriteBatch batch,
         uint rawGid,
-        Rectangle destination)
+        Vector2 position,
+        Vector2 size)
     {
         if (_map is null || _tilesetTextures is null)
         {
@@ -169,11 +163,12 @@ public sealed class PlatformRenderer : IDisposable
 
         batch.Draw(
             _tilesetTextures[tileset.FirstGid],
-            destination,
+            position,
             source,
             Color.White,
             0f,
             Vector2.Zero,
+            size / source.Size.ToVector2(),
             effects,
             0f
         );

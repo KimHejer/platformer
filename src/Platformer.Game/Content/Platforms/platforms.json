@@ -9,6 +9,26 @@
       "collisionY": 0,
       "collisionWidth": 160,
       "collisionHeight": 16
+    },
+    {
+      "id": "medical_book_green",
+      "texture": "Platforms/medical_book_green.png",
+      "width": 160,
+      "height": 32,
+      "collisionX": 0,
+      "collisionY": 0,
+      "collisionWidth": 160,
+      "collisionHeight": 16
+    },
+    {
+      "id": "medical_book_burgundy",
+      "texture": "Platforms/medical_book_burgundy.png",
+      "width": 160,
+      "height": 32,
+      "collisionX": 0,
+      "collisionY": 0,
+      "collisionWidth": 160,
+      "collisionHeight": 16
     }
   ]
 }

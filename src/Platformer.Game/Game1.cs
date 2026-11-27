@@ -27,6 +27,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SpriteBatch _spriteBatch = null!;
     private Texture2D _pixel = null!;
     private Texture2D _spikeTexture = null!;
+    private Texture2D _urbanDownSpikeAtlas = null!;
+    private static readonly Rectangle UrbanDownSpikeTile = new(0, 64, 32, 32);
     private Texture2D _checkpointTexture = null!;
 
     // World
@@ -103,6 +105,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _checkpointTexture = CreateCircleTexture(256);
 
         _spikeTexture = CreateSpikeTexture(32, 32);
+        using (var stream = TitleContainer.OpenStream(Path.Combine(
+            "Content", "Maps", "Tilesets", "Kix_Urban_Spikes_32x32_down.png")))
+        {
+            _urbanDownSpikeAtlas = Texture2D.FromStream(GraphicsDevice, stream);
+        }
 
         _kixAnimator = new SpriteAnimator();
 
@@ -275,13 +282,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 _projectileManager.Add(bullet);
         }
 
+        Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
         _projectileManager.Update(
             gameTime, 
             _level.Platforms, 
             _level.Spikes, 
             _level.Enemies,
             _player,
-            new Rectangle(0, 0, _level.Width, _level.Height));
+            levelBounds);
 
 
         foreach (Enemy enemy in _level.Enemies)
@@ -296,8 +304,23 @@ public class Game1 : Microsoft.Xna.Framework.Game
                     _player.Kill();
                 }
 
-                if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
+                SpriteAnimator pinkieAnimator = _enemyAnimators[pinkie];
+                bool enraged = pinkie.Health.Current <= pinkie.Health.Max / 2;
+                pinkieAnimator.Update(gameTime);
+
+                if (pinkie.UpdateStomp(gameTime, _player, levelBounds, _projectileManager))
+                {
+                    pinkieAnimator.Play(enraged ? "Enraged Stomp" : "Stomp", loop: false, restart: true);
+                }
+                else if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
+                {
                     _projectileManager.Add(wave);
+                    pinkieAnimator.Play(enraged ? "Enraged Bark" : "Bark", loop: false, restart: true);
+                }
+                else if (!pinkieAnimator.IsPlayingOneShot)
+                {
+                    pinkieAnimator.Play(enraged ? "Enraged Idle" : "Idle");
+                }
 
                 continue;
             }
@@ -348,7 +371,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         _camera.Update(
-            _player.Hitbox,
+            _player.Center,
             _level.Width,
             _level.Height
         );
@@ -409,11 +432,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 _ => Color.Gray
             };
 
-            _spriteBatch.Draw(
-                _pixel,
-                platform.Bounds,
-                color
-            );
+            if (platform is FloatingPlatform moving)
+            {
+                _spriteBatch.Draw(_pixel, moving.CollisionPosition, null, color, 0f,
+                    Vector2.Zero, moving.Bounds.Size.ToVector2(), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                _spriteBatch.Draw(_pixel, platform.Bounds, color);
+            }
         }
 
         _platformRenderer?.Draw(
@@ -469,11 +496,17 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
             if (enemy is Pinkie pinkie)
             {
-                _spriteBatch.Draw(
-                    _pixel,
-                    pinkie.Hitbox,
-                    Color.SaddleBrown
-                );
+                foreach (FallingSpike spike in pinkie.FallingSpikes)
+                {
+                    _spriteBatch.Draw(_urbanDownSpikeAtlas, spike.Bounds, UrbanDownSpikeTile, Color.White);
+                }
+
+                Texture2D pinkieFrame = _enemyAnimators[pinkie].CurrentFrame;
+                float scale = pinkie.Hitbox.Height / 144f;
+                Vector2 feet = pinkie.Position + new Vector2(pinkie.Width / 2f, pinkie.Height);
+                Vector2 anchor = new(pinkieFrame.Width / 2f, pinkieFrame.Height - 8);
+                _spriteBatch.Draw(pinkieFrame, feet, null, Color.White, 0f, anchor,
+                    scale, SpriteEffects.None, 0f);
 
                 HealthBarRenderer.Draw(
                     _spriteBatch,
@@ -526,17 +559,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
         const int leftOffset = 7;
         const int rightOffset = -12;
 
-        int playerCenterX = (int)_player.Position.X + Player.Width / 2 + leftOffset;
+        float playerCenterX = _player.Center.X + leftOffset;
 
-        int spriteX = _facingRight
+        float spriteX = _facingRight
             ? playerCenterX - bodyAnchorX
             : playerCenterX - (spriteWidth - bodyAnchorX) + rightOffset;
 
-        Rectangle destination = new Rectangle(
+        Vector2 spritePosition = new(
             spriteX,
-            (int)_player.Position.Y + Player.Height - 90,
-            spriteWidth,
-            spriteHeight
+            _player.Position.Y + Player.Height - 90
         );
 
         SpriteEffects effects = _facingRight
@@ -545,11 +576,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _spriteBatch.Draw(
             frame,
-            destination,
+            spritePosition,
             null,
             Color.White,
             0f,
             Vector2.Zero,
+            new Vector2(spriteWidth, spriteHeight) / frame.Bounds.Size.ToVector2(),
             effects,
             0f
         );
@@ -598,6 +630,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
         foreach (Enemy enemy in _level.Enemies)
         {
             enemy.Reset();
+            if (enemy is Pinkie)
+                _enemyAnimators[enemy].Play("Idle", restart: true);
         }
 
         _projectileManager.Clear();
@@ -611,7 +645,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _camera.Reset();
         _camera.Update(
-            _player.Hitbox,
+            _player.Center,
             _level.Width,
             _level.Height
         );
@@ -620,9 +654,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Texture2D[] LoadFrames(
         string character, 
         string folder, 
-        string prefix)
+        string prefix,
+        int frameCount = 12)
     {
-        Texture2D[] frames = new Texture2D[12];
+        Texture2D[] frames = new Texture2D[frameCount];
 
         for (int i = 0; i < frames.Length; i++)
         {
@@ -767,7 +802,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         
         _camera.Reset();
         _camera.Update(
-            _player.Hitbox,
+            _player.Center,
             _level.Width,
             _level.Height
         );
@@ -790,14 +825,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Texture2D[] GetAnimationFrames(
         string character,
         string folder,
-        string prefix
+        string prefix,
+        int frameCount = 12
     )
     {
         string key = $"{character}/{folder}";
 
         if (!_animationCache.TryGetValue(key, out var frames))
         {
-            frames = LoadFrames(character, folder, prefix);
+            frames = LoadFrames(character, folder, prefix, frameCount);
             _animationCache.Add(key, frames);
         }
         return frames;
@@ -810,7 +846,18 @@ public class Game1 : Microsoft.Xna.Framework.Game
         foreach (Enemy enemy in _level.Enemies)
         {
             if (enemy is Pinkie)
+            {
+                SpriteAnimator pinkieAnimator = new() { FramesPerSecond = 12f };
+                foreach (string clip in new[] { "Idle", "Bark", "Stomp", "Enraged Idle", "Enraged Bark", "Enraged Stomp" })
+                {
+                    string folder = clip.Replace(' ', '_');
+                    pinkieAnimator.AddAnimation(clip, GetAnimationFrames("Pinkie", folder, folder.ToLowerInvariant(), 6));
+                }
+
+                pinkieAnimator.Play("Idle");
+                _enemyAnimators.Add(enemy, pinkieAnimator);
                 continue;
+            }
 
             if (string.IsNullOrWhiteSpace(enemy.SpriteName))
                 throw new InvalidOperationException(
