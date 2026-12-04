@@ -17,6 +17,8 @@ public class SpriteAnimator
     public float FramesPerSecond { get; set; } = 24f;
     public bool IsFinished { get; private set; }
     public bool IsPlayingOneShot => !_loop && !IsFinished;
+    public string CurrentAnimation => _currentAnimation;
+    public int CurrentFrameIndex => _currentFrame;
     
     public Texture2D CurrentFrame => _animations[_currentAnimation][_currentFrame];
 
@@ -28,17 +30,21 @@ public class SpriteAnimator
         _animations.Add(name, frames);
     }
 
-    public void Play(string name, bool loop = true, bool restart = false)
+    public void Play(string name, bool loop = true, bool restart = false, bool keepPhase = false)
     {
         if (_currentAnimation == name && !restart)
             return;
         
-        if (!_animations.ContainsKey(name))
+        if (!_animations.TryGetValue(name, out Texture2D[]? frames))
             throw new ArgumentException($"Unknown animation: {name}");
-        
+
+        float phase = keepPhase && _currentAnimation != ""
+            ? (_currentFrame + _elapsedTime * FramesPerSecond) / _animations[_currentAnimation].Length
+            : 0f;
+        float frame = phase * frames.Length;
         _currentAnimation = name;
-        _currentFrame = 0;
-        _elapsedTime = 0f;
+        _currentFrame = Math.Min((int)frame, frames.Length - 1);
+        _elapsedTime = (frame - _currentFrame) / FramesPerSecond;
         _loop = loop;
         IsFinished = false;
     }

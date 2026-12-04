@@ -14,6 +14,7 @@ public class Level
     public string Name { get; }
     public int Width { get; }
     public int Height { get; }
+    public Point CameraBounds { get; internal set; }
 
     public Vector2 SpawnPosition { get; }
 
@@ -53,6 +54,7 @@ public class Level
         Name = name;
         Width = width;
         Height = height;
+        CameraBounds = new Point(width, height);
         SpawnPosition = spawnPosition;
     }
 

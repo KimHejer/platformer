@@ -1,5 +1,6 @@
 
 using System.Globalization;
+using Microsoft.Xna.Framework;
 using System.Xml.Linq;
 
 namespace Platformer.Game.World.Tiled;
@@ -28,6 +29,7 @@ public sealed class TiledMapData
         public required bool Foreground { get; init; }
         public required bool Visible { get; init; }
         public required float Opacity { get; init; }
+        public Vector2 Parallax { get; init; } = Vector2.One;
     }
 
     public sealed class MapObject
@@ -312,7 +314,10 @@ public sealed class TiledMapData
                 Visible = (string?)layer.Attribute("visible") != "0",
                 Opacity = float.Parse(
                     (string?)layer.Attribute("opacity") ?? "1",
-                    CultureInfo.InvariantCulture)
+                    CultureInfo.InvariantCulture),
+                Parallax = new Vector2(
+                    float.Parse((string?)layer.Attribute("parallaxx") ?? "1", CultureInfo.InvariantCulture),
+                    float.Parse((string?)layer.Attribute("parallaxy") ?? "1", CultureInfo.InvariantCulture))
             });
         }
 

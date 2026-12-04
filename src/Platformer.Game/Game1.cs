@@ -82,8 +82,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                // "level_00.json"
-                "boss_01.json"
+                "level_00.json"
+                //"boss_01.json"
             )
         );
 
@@ -121,14 +121,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
         }
 
-        _kixAnimator = new SpriteAnimator();
+        _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
 
         _kixAnimator.AddAnimation("Idle", LoadFrames("Kix", "Idle", "idle"));
         _kixAnimator.AddAnimation("Run", LoadFrames("Kix", "Run", "run"));
         _kixAnimator.AddAnimation("RunShoot", LoadFrames("Kix", "Run_Shoot", "run_shoot"));
-        _kixAnimator.AddAnimation("Jump", LoadFrames("Kix", "Jump", "jump"));
+        _kixAnimator.AddAnimation("Jump", LoadFrames("Kix", "Jump", "jump", 8));
         _kixAnimator.AddAnimation("Fall", LoadFrames("Kix", "Fall", "fall"));
-        _kixAnimator.AddAnimation("Land", LoadFrames("Kix", "Land", "land"));
+        _kixAnimator.AddAnimation("Land", LoadFrames("Kix", "Land", "land", 4));
         _kixAnimator.AddAnimation("Shoot", LoadFrames("Kix", "Shoot", "shoot"));
         _kixAnimator.AddAnimation("FallShoot", LoadFrames("Kix", "Fall_Shoot", "fall_shoot"));
         _kixAnimator.AddAnimation("Death", LoadFrames("Kix", "Death", "death"));
@@ -172,7 +172,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         if (_player.IsDead)
         {
-            _kixAnimator.Play("Death");
+            _kixAnimator.FramesPerSecond = 32f;
+            _kixAnimator.Play("Death", loop: false);
             _kixAnimator.Update(gameTime);
 
             _deathTimer += deltaTime;
@@ -190,6 +191,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _level.UpdateMovingPlatforms(gameTime);
             
+        bool wasGrounded = _player.IsGrounded;
         _player.Update(gameTime, keyboard);
 
         CollisionResolver.Move(_player, _level.Platforms, deltaTime);
@@ -238,23 +240,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         else if (_player.Velocity.X < 0f)
             _facingRight = false;
 
-        if (!_player.IsGrounded)
-        {
-            if (_player.Velocity.Y < 0)
-                _kixAnimator.Play("Jump");
-            else
-                _kixAnimator.Play(shooting ? "FallShoot" : "Fall");
-        }
-        else if (MathF.Abs(_player.Velocity.X) > 0.1f)
-        {
-            _kixAnimator.Play(shooting ? "RunShoot" : "Run");
-        }
-        else
-        {
-            _kixAnimator.Play(shooting ? "Shoot" : "Idle");
-        }
-
-        _kixAnimator.Update(gameTime);
+        UpdateKixAnimation(gameTime, wasGrounded, shooting);
 
         foreach (Spike spike in _level.Spikes)
         {
@@ -389,12 +375,67 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _camera.Update(
             _player.Center,
-            _level.Width,
-            _level.Height
+            _level.CameraBounds.X,
+            _level.CameraBounds.Y
         );
 
         base.Update(gameTime);
     }
+
+    private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
+    {
+        _kixAnimator.Update(gameTime);
+        string current = _kixAnimator.CurrentAnimation;
+
+        if (!_player.IsGrounded)
+        {
+            if (_player.Velocity.Y < 0f)
+            {
+                _kixAnimator.Play("Jump", loop: false);
+                _kixAnimator.FramesPerSecond = 24f;
+            }
+            else
+            {
+                _kixAnimator.Play(shooting ? "FallShoot" : "Fall",
+                    keepPhase: current is "Fall" or "FallShoot");
+                _kixAnimator.FramesPerSecond = 18f;
+            }
+            return;
+        }
+
+        if (!shooting && (!wasGrounded || (current == "Land" && _kixAnimator.IsPlayingOneShot)))
+        {
+            _kixAnimator.Play("Land", loop: false, restart: !wasGrounded);
+            _kixAnimator.FramesPerSecond = 32f;
+            return;
+        }
+
+        if (MathF.Abs(_player.Velocity.X) > 0.1f)
+        {
+            _kixAnimator.Play(shooting ? "RunShoot" : "Run",
+                keepPhase: current is "Run" or "RunShoot");
+            _kixAnimator.FramesPerSecond = 24f;
+        }
+        else
+        {
+            _kixAnimator.Play(shooting ? "Shoot" : "Idle");
+            _kixAnimator.FramesPerSecond = shooting ? 24f : 14f;
+        }
+    }
+
+    // Keep the body registered across clips with different amounts of blank canvas and muzzle flash.
+    private Vector2 GetKixFrameAnchor() => _kixAnimator.CurrentAnimation switch
+    {
+        "Idle" => new Vector2(54, 89),
+        "Run" or "RunShoot" => new Vector2(62, 89),
+        "Jump" or "Fall" or "FallShoot" => new Vector2(57, 90),
+        "Land" => new Vector2(59, 90),
+        "Shoot" => new Vector2(52 + ShootRecoilOffset[_kixAnimator.CurrentFrameIndex], 89),
+        "Death" => new Vector2(96, Math.Min(90, 82 + _kixAnimator.CurrentFrameIndex)),
+        _ => new Vector2(62, 90)
+    };
+
+    private static readonly int[] ShootRecoilOffset = { 0, 0, 0, 0, 2, 3, 4, 5, 6, 7, 6, 0 };
 
     protected override void Draw(GameTime gameTime)
     {
@@ -404,7 +445,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
             samplerState: SamplerState.PointClamp,
             transformMatrix: _camera.Transform);
         
-        _tiledRenderer?.Draw(_spriteBatch, foreground: false);
+        Point viewportSize = GraphicsDevice.Viewport.Bounds.Size;
+        _tiledRenderer?.Draw(_spriteBatch, foreground: false, _camera.Position, viewportSize);
 
         foreach (CheckpointZone checkpoint in _level.Checkpoints)
         {
@@ -562,22 +604,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         Texture2D frame = _kixAnimator.CurrentFrame;
 
-        const int spriteWidth = 192;
-        const int spriteHeight = 96;
-
-        const int bodyAnchorX = 62;
-        const int leftOffset = 7;
-        const int rightOffset = -12;
-
-        float playerCenterX = _player.Center.X + leftOffset;
-
-        float spriteX = _facingRight
-            ? playerCenterX - bodyAnchorX
-            : playerCenterX - (spriteWidth - bodyAnchorX) + rightOffset;
-
+        Vector2 kixAnchor = GetKixFrameAnchor();
+        float anchorX = _facingRight ? kixAnchor.X : frame.Width - kixAnchor.X;
         Vector2 spritePosition = new(
-            spriteX,
-            _player.Position.Y + Player.Height - 90
+            _player.Center.X - anchorX,
+            _player.Position.Y + Player.Height - kixAnchor.Y
         );
 
         SpriteEffects effects = _facingRight
@@ -591,7 +622,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             Color.White,
             0f,
             Vector2.Zero,
-            new Vector2(spriteWidth, spriteHeight) / frame.Bounds.Size.ToVector2(),
+            1f,
             effects,
             0f
         );
@@ -614,7 +645,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             );
         }
 
-        _tiledRenderer?.Draw(_spriteBatch, foreground: true);
+        _tiledRenderer?.Draw(_spriteBatch, foreground: true, _camera.Position, viewportSize);
 
         _spriteBatch.End();
 
@@ -720,13 +751,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _deathTimer = 0f;
         _facingRight = true;
 
-        _kixAnimator.Play("Idle");
+        _kixAnimator.Play("Idle", restart: true);
 
         _camera.Reset();
         _camera.Update(
             _player.Center,
-            _level.Width,
-            _level.Height
+            _level.CameraBounds.X,
+            _level.CameraBounds.Y
         );
     }
 
@@ -877,13 +908,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _deathTimer = 0f;
         _facingRight = true;
 
-        _kixAnimator.Play("Idle");
+        _kixAnimator.Play("Idle", restart: true);
         
         _camera.Reset();
         _camera.Update(
             _player.Center,
-            _level.Width,
-            _level.Height
+            _level.CameraBounds.X,
+            _level.CameraBounds.Y
         );
     }
 

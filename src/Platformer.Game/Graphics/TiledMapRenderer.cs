@@ -10,6 +10,8 @@ namespace Platformer.Game.Graphics;
 public sealed class TiledMapRenderer : IDisposable
 {
     private readonly TiledMapData _map;
+    private readonly int _maxTileWidth;
+    private readonly int _maxTileHeight;
     private readonly Dictionary<uint, Texture2D> _textures = new();
     private readonly Dictionary<(int Layer, int Index),
         BrittlePlatform> _brittleOwners = new();
@@ -25,6 +27,8 @@ public sealed class TiledMapRenderer : IDisposable
         Level level)
     {
         _map = map;
+        _maxTileWidth = map.Tilesets.Select(tileset => tileset.TileWidth).DefaultIfEmpty(map.TileWidth).Max();
+        _maxTileHeight = map.Tilesets.Select(tileset => tileset.TileHeight).DefaultIfEmpty(map.TileHeight).Max();
 
         _restoreOwners = level.TiledRestoreTiles;
 
@@ -34,7 +38,7 @@ public sealed class TiledMapRenderer : IDisposable
                 tileset.ImagePath);
 
             _textures[tileset.FirstGid] =
-                Texture2D.FromStream(graphicsDevice, stream);
+                Texture2D.FromStream(graphicsDevice, stream, DefaultColorProcessors.PremultiplyAlpha);
         }
 
         foreach (var pair in level.TiledBrittleTiles)
@@ -46,7 +50,9 @@ public sealed class TiledMapRenderer : IDisposable
 
     public void Draw(
         SpriteBatch batch,
-        bool foreground)
+        bool foreground,
+        Vector2 cameraPosition,
+        Point viewportSize)
     {
         for (int layerIndex = 0;
              layerIndex < _map.Layers.Count;
@@ -60,9 +66,17 @@ public sealed class TiledMapRenderer : IDisposable
                 continue;
             }
 
-            for (int y = 0; y < layer.Height; y++)
+            Vector2 parallaxPosition = cameraPosition * layer.Parallax;
+            // Keep adjacent atlas tiles on the same screen-pixel grid.
+            Vector2 layerView = new(MathF.Round(parallaxPosition.X), MathF.Round(parallaxPosition.Y));
+            Vector2 offset = cameraPosition - layerView;
+            int startX = Math.Max(0, (int)MathF.Floor((layerView.X - _maxTileWidth) / _map.TileWidth) + 1);
+            int startY = Math.Max(0, (int)MathF.Floor((layerView.Y - _maxTileHeight) / _map.TileHeight) + 1);
+            int drawWidth = Math.Min(layer.Width, (int)MathF.Ceiling((layerView.X + viewportSize.X) / _map.TileWidth));
+            int drawHeight = Math.Min(layer.Height, (int)MathF.Ceiling((layerView.Y + viewportSize.Y) / _map.TileHeight));
+            for (int y = startY; y < drawHeight; y++)
             {
-                for (int x = 0; x < layer.Width; x++)
+                for (int x = startX; x < drawWidth; x++)
                 {
                     int index = y * layer.Width + x;
 
@@ -127,12 +141,7 @@ public sealed class TiledMapRenderer : IDisposable
                     if ((rawGid & flipV) != 0)
                         effects |= SpriteEffects.FlipVertically;
 
-                    Rectangle destination = new(
-                        x * _map.TileWidth,
-                        y * _map.TileHeight,
-                        tileset.TileWidth,
-                        tileset.TileHeight
-                    );
+                    Vector2 destination = offset + new Vector2(x * _map.TileWidth, y * _map.TileHeight);
 
                     batch.Draw(
                         _textures[tileset.FirstGid],
@@ -141,6 +150,7 @@ public sealed class TiledMapRenderer : IDisposable
                         Color.White * layer.Opacity,
                         0f,
                         Vector2.Zero,
+                        1f,
                         effects,
                         0f
                     );
