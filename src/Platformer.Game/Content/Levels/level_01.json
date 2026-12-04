@@ -57,6 +57,11 @@
       "health": 80,
       "damage": 20,
       "respawnAble": false
+    },
+    {
+      "type": "hunter",
+      "x": 17488,
+      "y": 1824
     }
   ]
 }

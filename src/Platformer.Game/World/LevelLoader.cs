@@ -96,7 +96,7 @@ public static class LevelLoader
                         "Checkpoint radius must be greater than zero."
                     );
             }
-            else if (obj.Width <= 0 || obj.Height <= 0)
+            else if (obj.Type != "hunter" && (obj.Width <= 0 || obj.Height <= 0))
                 throw new InvalidDataException(
                     $"Invalid dimensions for '{obj.Type}'.");
 
@@ -170,6 +170,10 @@ public static class LevelLoader
                                 $"Unknown enemy type: {obj.EnemyType}"
                             );
                     }
+                    break;
+
+                case "hunter":
+                    level.HunterPositions.Add(new Vector2(obj.X, obj.Y));
                     break;
                 
                 case "checkpoint":

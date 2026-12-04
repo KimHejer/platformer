@@ -36,6 +36,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private float _pinkieDamageHold;
     private float _pinkieHealthTarget = 1f;
     private Texture2D _checkpointTexture = null!;
+    private Texture2D? _hunterTexture;
     private Texture2D _checkpointGlowTexture = null!;
     private static readonly Color HitFlashTint = new(255, 139, 54);
 
@@ -628,6 +629,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 Color.White);
         }
 
+        if (_hunterTexture is { } hunterTexture)
+        {
+            Vector2 feetAnchor = new(hunterTexture.Width / 2f, hunterTexture.Height);
+            foreach (Vector2 feet in _level.HunterPositions)
+                _spriteBatch.Draw(hunterTexture, feet - feetAnchor, Color.White);
+        }
+
         foreach (Enemy enemy in _level.Enemies)
         {
             if (enemy.IsDead && !enemy.Health.IsFlashing)
@@ -1099,6 +1107,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     private void LoadWorldRenderers()
     {
+        _hunterTexture = _level.HunterPositions.Count > 0
+            ? GetAnimationFrames("Hunter", "Idle", "idle", 1)[0]
+            : null;
+
         _platformRenderer?.Dispose();
         _platformRenderer = null;
 
