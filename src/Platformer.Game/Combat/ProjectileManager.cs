@@ -12,6 +12,7 @@ namespace Platformer.Game.Combat;
 public class ProjectileManager
 {
     private readonly List<Projectile> _projectiles = new();
+    public event Action? EnemyHit;
 
     public void Add(Projectile projectile)
     {
@@ -52,6 +53,7 @@ public class ProjectileManager
                 {
                     enemy.TakeDamage(projectile.Damage);
                     projectile.OnCollision();
+                    EnemyHit?.Invoke();
                     break;
                 }
             }

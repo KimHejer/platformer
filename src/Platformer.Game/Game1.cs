@@ -90,6 +90,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
 
         _player = new Player(_level.SpawnPosition);
+        _player.Jumped += isFirstJump => PlaySound(isFirstJump ? "jump-big" : "jump-small");
+        _player.Hurt += () => PlaySound("hit_8bit");
+        _player.Died += () => PlaySound("death_8bit");
         _checkpointManager = new CheckpointManager(_player);
 
         _camera = new Camera2D(
@@ -99,6 +102,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _rifle = new Rifle();
         _projectileManager = new ProjectileManager();
+        _projectileManager.EnemyHit += () => PlaySound("hit_8bit");
 
         base.Initialize();
     }
@@ -212,6 +216,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (!wasGrounded && _player.IsGrounded)
+            PlaySound("land-1");
+
         foreach (JumpRestore restore in _level.JumpRestores)
         {
             restore.Update(gameTime);
@@ -278,7 +285,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
             );
 
             if (bullet != null)
+            {
                 _projectileManager.Add(bullet);
+                PlaySound("shot-1");
+            }
         }
 
         Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
@@ -321,6 +331,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 else if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
                 {
                     _projectileManager.Add(wave);
+                    PlaySound("arrow-shot");
                     pinkieAnimator.Play(enraged ? "Enraged Bark" : "Bark", loop: false, restart: true);
                 }
                 else if (!pinkieAnimator.IsPlayingOneShot)
@@ -384,6 +395,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         base.Update(gameTime);
     }
+
+    private void PlaySound(string name) => _audio.PlayEffect(name, replaceExisting: false);
 
     private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
     {

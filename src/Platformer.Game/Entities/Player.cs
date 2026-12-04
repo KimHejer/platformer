@@ -32,6 +32,10 @@ public class Player
 
     public Health Health { get; } = new Health(100);
     public bool IsDead => Health.IsDead;
+    public event Action<bool>? Jumped;
+    public event Action? Hurt;
+    public event Action? Died;
+
     private float _invulnerabilityTimer = 0f;
     private const float InvulnerabilityDuration = 0.75f;
 
@@ -103,7 +107,8 @@ public class Player
 
     private void Jump()
     {
-        float jumpHeight = _jumpsUsed == 0 
+        bool isFirstJump = _jumpsUsed == 0;
+        float jumpHeight = isFirstJump
             ? FirstJumpHeight 
             : FirstJumpHeight * SecondJumpHeightRatio;
         
@@ -116,6 +121,7 @@ public class Player
         _jumpsUsed++;
         IsGrounded = false;
         StandingPlatform = null;
+        Jumped?.Invoke(isFirstJump);
     }
 
     public void SetPosition(Vector2 position)
@@ -149,8 +155,16 @@ public class Player
         
         Health.TakeDamage(amount);
 
-        if (!IsDead)
+        if (IsDead)
+        {
+            Died?.Invoke();
+        }
+        else
+        {
             _invulnerabilityTimer = InvulnerabilityDuration;
+            if (amount > 0)
+                Hurt?.Invoke();
+        }
     }
 
     public void Kill()
@@ -159,6 +173,7 @@ public class Player
             return;
         
         Health.Kill();
+        Died?.Invoke();
     }
 
     public void Respawn(Vector2 position)
