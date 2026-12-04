@@ -35,6 +35,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private float _pinkieDamageHold;
     private float _pinkieHealthTarget = 1f;
     private Texture2D _checkpointTexture = null!;
+    private Texture2D _checkpointGlowTexture = null!;
+    private static readonly Color HitFlashTint = new(255, 139, 54);
 
     // World
     private Level _level = null!;
@@ -93,7 +95,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _player.Jumped += isFirstJump => PlaySound(isFirstJump ? "jump-big" : "jump-small");
         _player.Hurt += () => PlaySound("hit_8bit");
         _player.Died += () => PlaySound("death_8bit");
-        _checkpointManager = new CheckpointManager(_player);
+        _checkpointManager = new CheckpointManager(_level.SpawnPosition);
 
         _camera = new Camera2D(
             GraphicsDevice.Viewport.Width,
@@ -114,6 +116,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
         _checkpointTexture = CreateCircleTexture(256);
+        _checkpointGlowTexture = CreateCircleTexture(256, softEdge: true);
 
         _spikeTexture = CreateSpikeTexture(32, 32);
         using (var stream = TitleContainer.OpenStream(Path.Combine(
@@ -163,19 +166,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         if (rPressed)
         {
-            if (!_player.IsDead && TrySaveCheckpoint())
-            {
-                // Nothing, only saving checkpoint
-            }
-            else
-            {
-                Respawn();
-                base.Update(gameTime);
-                return;
-            }
+            Respawn();
+            base.Update(gameTime);
+            return;
         }
 
         float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _player.Health.UpdateHitFlash(deltaTime);
+        foreach (Enemy enemy in _level.Enemies)
+            enemy.Health.UpdateHitFlash(deltaTime);
 
         if (_player.IsDead)
         {
@@ -209,6 +208,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             base.Update(gameTime);
             return;
         }
+
+        if (_checkpointManager.Update(_player, _level.Checkpoints))
+            PlaySound("checkpoint");
 
         if (!_player.IsDead && TryLevelTransition())
         {
@@ -462,14 +464,21 @@ public class Game1 : Microsoft.Xna.Framework.Game
             transformMatrix: _camera.Transform);
         
         Point viewportSize = GraphicsDevice.Viewport.Bounds.Size;
-        _tiledRenderer?.Draw(_spriteBatch, foreground: false, _camera.Position, viewportSize);
+        CheckpointZone? activeCheckpoint = _checkpointManager.ActiveZone;
+        float pulse = 0.5f + 0.5f * MathF.Sin((float)(gameTime.TotalGameTime.TotalSeconds % 2.8) * MathHelper.TwoPi / 2.8f);
+        Color glowColor = Color.Lerp(new Color(95, 255, 185), new Color(125, 204, 255), pulse);
+        Color tileGlow = glowColor * MathHelper.Lerp(0.40f, 0.56f, pulse);
+        tileGlow.A = (byte)MathHelper.Lerp(70f, 90f, pulse);
+        _tiledRenderer?.Draw(_spriteBatch, foreground: false, _camera.Position, viewportSize, activeCheckpoint);
 
         foreach (CheckpointZone checkpoint in _level.Checkpoints)
         {
             if (_level.TiledCheckpoints.Contains(checkpoint))
                 continue;
 
-            DrawCheckpoint(checkpoint);
+            DrawCheckpoint(checkpoint, _checkpointTexture, Color.Cyan * 0.12f);
+            if (checkpoint == activeCheckpoint)
+                DrawCheckpoint(checkpoint, _checkpointGlowTexture, glowColor * MathHelper.Lerp(0.25f, 0.45f, pulse));
         }
 
         foreach (LevelTransition transition in _level.LevelTransitions)
@@ -566,9 +575,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         foreach (Enemy enemy in _level.Enemies)
         {
-            if (enemy.IsDead)
+            if (enemy.IsDead && !enemy.Health.IsFlashing)
                 continue;
 
+            Color tint = Color.Lerp(Color.White, HitFlashTint, enemy.Health.HitFlashStrength);
             if (enemy is Pinkie pinkie)
             {
                 foreach (FallingSpike spike in pinkie.FallingSpikes)
@@ -581,7 +591,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 const int cushionInset = 14;
                 Vector2 feet = pinkie.Position + new Vector2(pinkie.Width / 2f, pinkie.Height + cushionInset);
                 Vector2 anchor = new(pinkieFrame.Width / 2f, pinkieFrame.Height - 8);
-                _spriteBatch.Draw(pinkieFrame, feet, null, Color.White, 0f, anchor,
+                _spriteBatch.Draw(pinkieFrame, feet, null, tint, 0f, anchor,
                     scale, SpriteEffects.None, 0f);
 
                 continue;
@@ -604,8 +614,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _spriteBatch.Draw(
                 enemyFrame,
                 enemyDestination,
-                Color.White
+                tint
             );
+
+            if (enemy.IsDead)
+                continue;
 
             HealthBarRenderer.Draw(
                 _spriteBatch,
@@ -635,7 +648,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             frame,
             spritePosition,
             null,
-            Color.White,
+            Color.Lerp(Color.White, HitFlashTint, _player.Health.HitFlashStrength),
             0f,
             Vector2.Zero,
             1f,
@@ -661,7 +674,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
             );
         }
 
-        _tiledRenderer?.Draw(_spriteBatch, foreground: true, _camera.Position, viewportSize);
+        _tiledRenderer?.Draw(_spriteBatch, foreground: true, _camera.Position, viewportSize, activeCheckpoint);
+
+        if (activeCheckpoint is not null && _level.TiledCheckpoints.Contains(activeCheckpoint))
+        {
+            // Light the space around the portal even where its tiles are dark or transparent.
+            Color halo = glowColor * MathHelper.Lerp(0.38f, 0.58f, pulse);
+            DrawCheckpoint(activeCheckpoint, _checkpointGlowTexture, halo, radiusScale: 1.35f);
+        }
+
+        _tiledRenderer?.DrawCheckpointGlow(_spriteBatch, tileGlow);
 
         _spriteBatch.End();
 
@@ -739,7 +761,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     private void Respawn()
     {
-        _checkpointManager.Restore(_player);
+        _checkpointManager.Respawn(_player);
 
         foreach (IPlatform platform in _level.Platforms)
         {
@@ -827,24 +849,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return texture;
     }
 
-    private bool TrySaveCheckpoint()
-    {
-        if (_player.IsDead)
-            return false;
-        
-        foreach (CheckpointZone zone in _level.Checkpoints)
-        {
-            if (zone.Contains(_player.Hitbox))
-            {
-                _checkpointManager.Save(_player);
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private Texture2D CreateCircleTexture(int diameter)
+    private Texture2D CreateCircleTexture(int diameter, bool softEdge = false)
     {
         Texture2D texture = new(
             GraphicsDevice,
@@ -865,10 +870,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
                 float distance = Vector2.Distance(point, center);
 
-                pixels[y * diameter + x] = 
-                    distance <= radius
-                        ? Color.White
-                        : Color.Transparent;
+                float opacity = softEdge
+                    ? MathHelper.SmoothStep(0f, 1f, 1f - distance / radius)
+                    : distance <= radius ? 1f : 0f;
+                pixels[y * diameter + x] = Color.White * opacity;
             }
         }
 
@@ -877,21 +882,20 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return texture;
     }
 
-    private void DrawCheckpoint(CheckpointZone zone)
+    private void DrawCheckpoint(CheckpointZone zone, Texture2D texture, Color color, float radiusScale = 1f)
     {
-        float diameter = zone.Radius * 2f;
+        float radius = zone.Radius * radiusScale;
+        float diameter = radius * 2f;
 
         Rectangle destination = new(
-            (int)(zone.Center.X - zone.Radius),
-            (int)(zone.Center.Y - zone.Radius),
+            (int)(zone.Center.X - radius),
+            (int)(zone.Center.Y - radius),
             (int)diameter,
             (int)diameter
         );
 
-        Color color = Color.Cyan * 0.12f;
-
         _spriteBatch.Draw(
-            _checkpointTexture,
+            texture,
             destination,
             color
         );
@@ -917,7 +921,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _player.Respawn(_level.SpawnPosition);
 
-        _checkpointManager = new CheckpointManager(_player);
+        _checkpointManager = new CheckpointManager(_level.SpawnPosition);
 
         _projectileManager.Clear();
         _rifle.Reset();
@@ -1060,6 +1064,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     protected override void UnloadContent()
     {
         _audio.Dispose();
+        _checkpointTexture?.Dispose();
+        _checkpointGlowTexture?.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;
 

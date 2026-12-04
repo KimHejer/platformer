@@ -10,6 +10,11 @@ namespace Platformer.Game.World.Tiled;
 
 public static class TiledGameplayBuilder
 {
+    private static readonly Point[] CheckpointNeighbors =
+    {
+        new(-1, 0), new(1, 0), new(0, -1), new(0, 1)
+    };
+
     public static void AddToLevel(
         TiledMapData map,
         Level level,
@@ -49,8 +54,10 @@ public static class TiledGameplayBuilder
 
                     case "checkpoint":
                     {
-                        var checkpoint = new CheckpointZone(center, 48f);
+                        if (level.TiledCheckpointTiles.ContainsKey((layerIndex, index)))
+                            break;
 
+                        CheckpointZone checkpoint = BuildCheckpoint(map, level, layerIndex, index);
                         level.Checkpoints.Add(checkpoint);
                         level.TiledCheckpoints.Add(checkpoint);
 
@@ -92,6 +99,50 @@ public static class TiledGameplayBuilder
         }
 
         AddMovingPlatforms(map, level, factory);
+    }
+
+    private static CheckpointZone BuildCheckpoint(
+        TiledMapData map, Level level, int layerIndex, int index)
+    {
+        var layer = map.Layers[layerIndex];
+        Point start = new(index % layer.Width, index / layer.Width);
+        Point min = start;
+        Point max = start;
+        var pending = new Queue<Point>();
+        var groupedTiles = new HashSet<int> { index };
+        pending.Enqueue(start);
+
+        // A portal can be drawn with several adjacent checkpoint tiles.
+        while (pending.TryDequeue(out Point tile))
+        {
+            min = new Point(Math.Min(min.X, tile.X), Math.Min(min.Y, tile.Y));
+            max = new Point(Math.Max(max.X, tile.X), Math.Max(max.Y, tile.Y));
+
+            foreach (Point offset in CheckpointNeighbors)
+            {
+                Point neighbor = tile + offset;
+                if (neighbor.X < 0 || neighbor.X >= layer.Width ||
+                    neighbor.Y < 0 || neighbor.Y >= layer.Height)
+                    continue;
+
+                int neighborIndex = neighbor.Y * layer.Width + neighbor.X;
+                uint gid = layer.Tiles[neighborIndex] & TiledMapData.GidMask;
+                if (map.ObjectTypes.TryGetValue(gid, out string? type) &&
+                    type == "checkpoint" && groupedTiles.Add(neighborIndex))
+                    pending.Enqueue(neighbor);
+            }
+        }
+
+        Vector2 center = new(
+            (min.X + max.X + 1) * map.TileWidth / 2f,
+            (min.Y + max.Y + 1) * map.TileHeight / 2f);
+        float width = (max.X - min.X + 1) * map.TileWidth;
+        float height = (max.Y - min.Y + 1) * map.TileHeight;
+        var checkpoint = new CheckpointZone(center, MathF.Max(48f, MathF.Max(width, height) / 2f));
+        foreach (int tileIndex in groupedTiles)
+            level.TiledCheckpointTiles.Add((layerIndex, tileIndex), checkpoint);
+
+        return checkpoint;
     }
 
     private static void AddMovingPlatforms(

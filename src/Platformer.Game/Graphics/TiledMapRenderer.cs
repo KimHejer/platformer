@@ -1,6 +1,7 @@
 
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Platformer.Game.Checkpoints;
 using Platformer.Game.World;
 using Platformer.Game.World.Tiled;
 using Platformer.Game.World.Platforms;
@@ -19,6 +20,9 @@ public sealed class TiledMapRenderer : IDisposable
         (int Layer, int Index),
         Platformer.Game.Gameplay.Interactables.JumpRestore
     > _restoreOwners;
+    private readonly Dictionary<(int Layer, int Index), CheckpointZone> _checkpointOwners;
+    private readonly List<(Texture2D Texture, Vector2 Destination, Rectangle Source,
+        SpriteEffects Effects, float Opacity)> _checkpointGlowTiles = new();
 
 
     public TiledMapRenderer(
@@ -31,6 +35,7 @@ public sealed class TiledMapRenderer : IDisposable
         _maxTileHeight = map.Tilesets.Select(tileset => tileset.TileHeight).DefaultIfEmpty(map.TileHeight).Max();
 
         _restoreOwners = level.TiledRestoreTiles;
+        _checkpointOwners = level.TiledCheckpointTiles;
 
         foreach (var tileset in map.Tilesets)
         {
@@ -52,7 +57,8 @@ public sealed class TiledMapRenderer : IDisposable
         SpriteBatch batch,
         bool foreground,
         Vector2 cameraPosition,
-        Point viewportSize)
+        Point viewportSize,
+        CheckpointZone? activeCheckpoint)
     {
         for (int layerIndex = 0;
              layerIndex < _map.Layers.Count;
@@ -142,9 +148,10 @@ public sealed class TiledMapRenderer : IDisposable
                         effects |= SpriteEffects.FlipVertically;
 
                     Vector2 destination = offset + new Vector2(x * _map.TileWidth, y * _map.TileHeight);
+                    Texture2D texture = _textures[tileset.FirstGid];
 
                     batch.Draw(
-                        _textures[tileset.FirstGid],
+                        texture,
                         destination,
                         source,
                         Color.White * layer.Opacity,
@@ -154,9 +161,28 @@ public sealed class TiledMapRenderer : IDisposable
                         effects,
                         0f
                     );
+
+                    if (activeCheckpoint is not null &&
+                        _checkpointOwners.TryGetValue((layerIndex, index), out CheckpointZone? owner) &&
+                        owner == activeCheckpoint)
+                    {
+                        _checkpointGlowTiles.Add((texture, destination, source, effects, layer.Opacity));
+                    }
                 }
             }
         }
+    }
+
+    public void DrawCheckpointGlow(SpriteBatch batch, Color color)
+    {
+        // Draw after both tile passes so foreground tiles cannot cover the cue.
+        foreach (var tile in _checkpointGlowTiles)
+        {
+            batch.Draw(tile.Texture, tile.Destination, tile.Source, color * tile.Opacity,
+                0f, Vector2.Zero, 1f, tile.Effects, 0f);
+        }
+
+        _checkpointGlowTiles.Clear();
     }
 
     public IReadOnlyDictionary<uint, Texture2D> TilesetTextures => _textures;

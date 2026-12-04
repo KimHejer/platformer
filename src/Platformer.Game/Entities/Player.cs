@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Platformer.Game.Checkpoints;
 using Platformer.Game.Physics;
 using Platformer.Game.World;
 
@@ -190,36 +189,6 @@ public class Player
         _jumpsUsed = 1;
         _wasJumpHeld = false;
         _invulnerabilityTimer = 0f;
-    }
-
-    public PlayerSnapshot CaptureState()
-    {
-        return new PlayerSnapshot(
-            Position,
-            Velocity,
-            Health.Current,
-            IsGrounded,
-            WantsToDrop,
-            _jumpsUsed,
-            _wasJumpHeld,
-            _invulnerabilityTimer
-        );
-    }
-
-    public void RestoreState(PlayerSnapshot snapshot)
-    {
-        Position = snapshot.Position;
-        Velocity = snapshot.Velocity;
-
-        Health.Restore(snapshot.CurrentHealth);
-
-        IsGrounded = snapshot.IsGrounded;
-        WantsToDrop = snapshot.WantsToDrop;
-        StandingPlatform = null;
-
-        _jumpsUsed = snapshot.JumpsUsed;
-        _wasJumpHeld = snapshot.WasJumpHeld;
-        _invulnerabilityTimer = snapshot.InvulnerabilityTimer;
     }
 
     public bool RestoreJump()

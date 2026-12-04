@@ -35,6 +35,7 @@ public class Level
     public HashSet<JumpRestore> TiledJumpRestores { get; } = new();
 
     public HashSet<CheckpointZone> TiledCheckpoints { get; } = new();
+    public Dictionary<(int Layer, int Index), CheckpointZone> TiledCheckpointTiles { get; } = new();
 
     public HashSet<LevelTransition> TiledTransitions { get; } = new();
 
