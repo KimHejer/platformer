@@ -161,10 +161,10 @@ public sealed class Pinkie : Enemy
         for (int index = 0; index < 7; index++)
         {
             int x = startX + index * spacing;
-            if (x + 32 > arena.Right)
+            if (x + FallingSpike.Size > arena.Right)
                 break;
 
-            int y = arena.Top - 32 - index % 3 * 72;
+            int y = arena.Top - FallingSpike.Size - index % 3 * 72;
             _fallingSpikes.Add(new FallingSpike(new Vector2(x, y)));
         }
 

@@ -76,7 +76,7 @@ public class ProjectileManager
         for (int step = 0; step < steps && wave.IsActive; step++)
         {
             wave.Update(stepTime);
-            bool blocked = TouchesTerrain(wave.Hitbox, platforms, spikes);
+            bool blocked = TouchesTerrain(wave.Hitbox, platforms, spikes, wave);
             int damage = wave.ResolveHit(player.Hitbox, blocked);
             if (damage > 0)
                 player.TakeDamage(damage);
@@ -89,18 +89,19 @@ public class ProjectileManager
     private static bool TouchesTerrain(
         Rectangle hitbox,
         IReadOnlyList<IPlatform> platforms,
-        IReadOnlyList<Spike> spikes
+        IReadOnlyList<Spike> spikes,
+        Wave? wave = null
     )
     {
         foreach (IPlatform platform in platforms)
         {
-            if (!platform.IsOneWay && hitbox.Intersects(platform.Bounds))
+            if (!platform.IsOneWay && (wave?.Touches(platform.Bounds) ?? hitbox.Intersects(platform.Bounds)))
                 return true;
         }
 
         foreach (Spike spike in spikes)
         {
-            if (spike.Touches(hitbox))
+            if (wave?.Touches(spike) ?? spike.Touches(hitbox))
                 return true;
         }
 

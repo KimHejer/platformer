@@ -250,7 +250,12 @@ public static class LevelLoader
                 )
             );
 
-            level.Platforms.Add(platform);
+            var bed = new PlatformDefinition(
+                "pinkie_dog_bed",
+                new Point(boss.PlatformWidth, boss.PlatformHeight + 12),
+                new Rectangle(0, 0, boss.PlatformWidth, boss.PlatformHeight),
+                new SpritePlatformVisual("Platforms/pinkie_dog_bed.png"));
+            level.AddPlatform(new PlatformInstance(platform, bed));
 
             level.Enemies.Add(new Pinkie(
                 platform,

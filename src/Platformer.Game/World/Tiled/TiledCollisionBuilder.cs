@@ -52,7 +52,7 @@ public static class TiledCollisionBuilder
                             $"({x}, {y}), layer '{layer.Name}'.");
                     }
 
-                    types[y, x] = type;
+                    types[y, x] = type == "soft" && layer.PlatformLifetime.HasValue ? "timed" : type;
                     sources[y, x] = (layerIndex, index);
 
                     if (type == "spike")
@@ -133,7 +133,8 @@ public static class TiledCollisionBuilder
                     // Keep the existing merging behavior for platforms.
                     while (x + runWidth < width &&
                         !visited[y, x + runWidth] &&
-                        types[y, x + runWidth] == type)
+                        types[y, x + runWidth] == type &&
+                        (type != "timed" || sources[y, x + runWidth]?.Layer == sources[y, x]?.Layer))
                     {
                         runWidth++;
                     }
@@ -206,10 +207,13 @@ public static class TiledCollisionBuilder
                         break;
                     }
 
+                    case "timed":
                     case "brittle":
                     {
-                        var platform = new BrittlePlatform(
-                            px, py, pw, ph);
+                        float? lifetime = type == "timed"
+                            ? map.Layers[occupiedTiles[0].Layer].PlatformLifetime
+                            : null;
+                        var platform = new BrittlePlatform(px, py, pw, ph, lifetime);
 
                         level.Platforms.Add(platform);
                         level.TiledPlatforms.Add(platform);

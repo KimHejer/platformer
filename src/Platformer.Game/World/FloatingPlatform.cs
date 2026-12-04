@@ -8,6 +8,7 @@ public class FloatingPlatform : SoftPlatform
     private readonly Vector2 _startPosition;
     private readonly Point _collisionOffset;
     private readonly IPlatformMovement _movement;
+    private bool _stopped;
 
     public Vector2 Position { get; private set; }
     public Vector2 CollisionPosition => Position + _collisionOffset.ToVector2();
@@ -50,6 +51,9 @@ public class FloatingPlatform : SoftPlatform
 
     public void Update(GameTime gameTime)
     {
+        if (_stopped)
+            return;
+
         Vector2 previousPosition = Position;
 
         Position = _movement.Update(Position, gameTime);
@@ -67,6 +71,7 @@ public class FloatingPlatform : SoftPlatform
     public void Reset()
     {
         _movement.Reset();
+        _stopped = false;
 
         Position = _startPosition;
         Delta = Vector2.Zero;
@@ -77,5 +82,11 @@ public class FloatingPlatform : SoftPlatform
             Bounds.Width,
             Bounds.Height
         );
+    }
+
+    public void Stop()
+    {
+        _stopped = true;
+        Delta = Vector2.Zero;
     }
 }

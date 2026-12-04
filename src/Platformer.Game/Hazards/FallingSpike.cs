@@ -5,7 +5,7 @@ namespace Platformer.Game.Hazards;
 
 public sealed class FallingSpike
 {
-    private const int Size = 32;
+    public const int Size = 64;
     private const float FallSpeed = 145f;
     private Vector2 _position;
 

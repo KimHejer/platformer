@@ -23,6 +23,7 @@ public sealed class TiledMapData
         public required uint[] Tiles { get; init; }
         public required int Width { get; init; }
         public required int Height { get; init; }
+        public float? PlatformLifetime { get; init; }
         public required bool Collision { get; init; }
         public required bool Foreground { get; init; }
         public required bool Visible { get; init; }
@@ -284,6 +285,9 @@ public sealed class TiledMapData
             }
 
             XElement? props = layer.Element("properties");
+            string? lifetime = (string?)props?.Elements("property")
+                .FirstOrDefault(p => (string?)p.Attribute("name") == "platformLifetime")
+                ?.Attribute("value");
 
             bool HasProperty(string propertyName)
             {
@@ -299,6 +303,7 @@ public sealed class TiledMapData
                 Tiles = gids,
                 Width = width,
                 Height = height,
+                PlatformLifetime = lifetime is null ? null : float.Parse(lifetime, CultureInfo.InvariantCulture),
                 Collision = HasProperty("collision"),
                 Foreground = HasProperty("foreground") ||
                     name.Equals(

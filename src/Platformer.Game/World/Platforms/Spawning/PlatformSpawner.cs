@@ -129,6 +129,8 @@ public sealed class PlatformSpawner
         }
     }
 
+    public void Stop() => _finished = true;
+
     public void Reset(Player player)
     {
         foreach (PlatformInstance instance in _spawned)

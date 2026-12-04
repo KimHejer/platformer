@@ -27,8 +27,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SpriteBatch _spriteBatch = null!;
     private Texture2D _pixel = null!;
     private Texture2D _spikeTexture = null!;
-    private Texture2D _urbanDownSpikeAtlas = null!;
-    private static readonly Rectangle UrbanDownSpikeTile = new(0, 64, 32, 32);
+    private Texture2D _pinkieClawTexture = null!;
+    private Texture2D _pinkieHealthFrame = null!;
+    private float _pinkieHealthFill = 1f;
+    private float _pinkieDamageTrail = 1f;
+    private float _pinkieDamageHold;
+    private float _pinkieHealthTarget = 1f;
     private Texture2D _checkpointTexture = null!;
 
     // World
@@ -37,6 +41,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private TiledMapRenderer? _tiledRenderer;
     private PlatformRenderer? _platformRenderer;
     private PlatformSpawner? _bossPlatformSpawner;
+    private bool _arenaPlatformsFrozen;
 
     // Player
     private Player _player = null!;
@@ -106,9 +111,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _spikeTexture = CreateSpikeTexture(32, 32);
         using (var stream = TitleContainer.OpenStream(Path.Combine(
-            "Content", "Maps", "Tilesets", "Kix_Urban_Spikes_32x32_down.png")))
+            "Content", "Sprites", "Pinkie", "falling_claw.png")))
         {
-            _urbanDownSpikeAtlas = Texture2D.FromStream(GraphicsDevice, stream);
+            _pinkieClawTexture = Texture2D.FromStream(GraphicsDevice, stream);
+        }
+        using (var stream = TitleContainer.OpenStream(Path.Combine(
+            "Content", "Sprites", "Pinkie", "health_frame.png")))
+        {
+            _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
         }
 
         _kixAnimator = new SpriteAnimator();
@@ -296,6 +306,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         {
             if (enemy is Pinkie pinkie)
             {
+                if (pinkie.IsDead && !_arenaPlatformsFrozen)
+                {
+                    _level.StopMovingPlatforms();
+                    _bossPlatformSpawner?.Stop();
+                    _arenaPlatformsFrozen = true;
+                }
+
                 pinkie.Update(gameTime);
 
                 if (!pinkie.IsDead &&
@@ -498,23 +515,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
             {
                 foreach (FallingSpike spike in pinkie.FallingSpikes)
                 {
-                    _spriteBatch.Draw(_urbanDownSpikeAtlas, spike.Bounds, UrbanDownSpikeTile, Color.White);
+                    _spriteBatch.Draw(_pinkieClawTexture, spike.Bounds, Color.White);
                 }
 
                 Texture2D pinkieFrame = _enemyAnimators[pinkie].CurrentFrame;
                 float scale = pinkie.Hitbox.Height / 144f;
-                Vector2 feet = pinkie.Position + new Vector2(pinkie.Width / 2f, pinkie.Height);
+                const int cushionInset = 14;
+                Vector2 feet = pinkie.Position + new Vector2(pinkie.Width / 2f, pinkie.Height + cushionInset);
                 Vector2 anchor = new(pinkieFrame.Width / 2f, pinkieFrame.Height - 8);
                 _spriteBatch.Draw(pinkieFrame, feet, null, Color.White, 0f, anchor,
                     scale, SpriteEffects.None, 0f);
-
-                HealthBarRenderer.Draw(
-                    _spriteBatch,
-                    _pixel,
-                    pinkie.Hitbox,
-                    pinkie.Health.Current,
-                    pinkie.Health.Max
-                );
 
                 continue;
             }
@@ -608,7 +618,75 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _spriteBatch.End();
 
+        Pinkie? boss = _level.Enemies.OfType<Pinkie>().FirstOrDefault();
+        if (boss is not null)
+            DrawPinkieHealth(boss, (float)gameTime.ElapsedGameTime.TotalSeconds);
+
         base.Draw(gameTime);
+    }
+
+    private void DrawPinkieHealth(Pinkie boss, float elapsed)
+    {
+        float health = boss.Health.Current / (float)boss.Health.Max;
+        if (health > _pinkieHealthTarget)
+        {
+            _pinkieHealthFill = _pinkieDamageTrail = health;
+            _pinkieDamageHold = 0f;
+        }
+        else if (health < _pinkieHealthTarget)
+        {
+            _pinkieDamageHold = 0.22f;
+        }
+
+        _pinkieHealthTarget = health;
+        _pinkieHealthFill = EaseHealth(_pinkieHealthFill, health, elapsed, 22f);
+        float drainTime = MathF.Max(0f, elapsed - _pinkieDamageHold);
+        _pinkieDamageHold = MathF.Max(0f, _pinkieDamageHold - elapsed);
+        _pinkieDamageTrail = EaseHealth(_pinkieDamageTrail, health, drainTime, 5f);
+        if (boss.IsDead && _pinkieDamageTrail <= 0f)
+            return;
+
+        int viewportWidth = GraphicsDevice.Viewport.Width;
+        int frameWidth = Math.Min(540, viewportWidth / 2);
+        int frameHeight = (int)MathF.Round(frameWidth * _pinkieHealthFrame.Height / (float)_pinkieHealthFrame.Width);
+        Rectangle frame = new((viewportWidth - frameWidth) / 2, 16, frameWidth, frameHeight);
+        // Cover the frame's transparent opening, including its chamfered corners.
+        int left = frame.X + frame.Width * 71 / 640;
+        int top = frame.Y + frame.Height * 34 / 96;
+        int right = frame.X + (int)MathF.Ceiling(frame.Width * 568 / 640f);
+        int bottom = frame.Y + (int)MathF.Ceiling(frame.Height * 71 / 96f);
+        Rectangle track = new(left, top, right - left, bottom - top);
+        int healthWidth = (int)MathF.Round(track.Width * _pinkieHealthFill);
+        int trailWidth = (int)MathF.Round(track.Width * _pinkieDamageTrail);
+
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        _spriteBatch.Draw(_pixel, track, new Color(20, 24, 47));
+        if (trailWidth > healthWidth)
+        {
+            Rectangle damage = new(track.X + healthWidth, track.Y, trailWidth - healthWidth, track.Height);
+            _spriteBatch.Draw(_pixel, damage, new Color(249, 112, 29));
+            damage.Height = Math.Max(1, damage.Height / 3);
+            _spriteBatch.Draw(_pixel, damage, new Color(255, 207, 113));
+        }
+
+        if (healthWidth > 0)
+        {
+            Rectangle fill = new(track.X, track.Y, healthWidth, track.Height);
+            Color color = boss.Health.Current <= boss.Health.Max / 2
+                ? new Color(216, 52, 46)
+                : new Color(174, 39, 67);
+            _spriteBatch.Draw(_pixel, fill, color);
+            fill.Height = Math.Max(1, fill.Height / 4);
+            _spriteBatch.Draw(_pixel, fill, Color.Lerp(color, Color.PeachPuff, 0.35f));
+        }
+        _spriteBatch.Draw(_pinkieHealthFrame, frame, Color.White);
+        _spriteBatch.End();
+    }
+
+    private static float EaseHealth(float displayed, float target, float elapsed, float speed)
+    {
+        float next = MathHelper.Lerp(displayed, target, 1f - MathF.Exp(-speed * elapsed));
+        return MathF.Abs(next - target) < 0.001f ? target : next;
     }
 
 
@@ -626,6 +704,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _bossPlatformSpawner?.Reset(_player);
         _level.ResetMovingPlatforms();
+        _arenaPlatformsFrozen = false;
 
         foreach (Enemy enemy in _level.Enemies)
         {
@@ -944,6 +1023,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private void InitializePlatformSpawner()
     {
         _bossPlatformSpawner = null;
+        _arenaPlatformsFrozen = false;
 
         if (string.IsNullOrWhiteSpace(_level.PlatformSpawnPattern))
             return;

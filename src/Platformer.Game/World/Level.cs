@@ -94,4 +94,10 @@ public class Level
                 floating.Reset();
         }
     }
+
+    public void StopMovingPlatforms()
+    {
+        foreach (FloatingPlatform platform in Platforms.OfType<FloatingPlatform>())
+            platform.Stop();
+    }
 }
