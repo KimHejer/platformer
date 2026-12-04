@@ -5,7 +5,7 @@ namespace Platformer.Game.Audio;
 public sealed class AudioSystem(string audioDirectory) : IDisposable
 {
     private readonly Dictionary<string, SoundEffect> _effects = new(StringComparer.Ordinal);
-    private readonly List<SoundEffectInstance> _playingEffects = new();
+    private readonly List<(SoundEffectInstance Instance, float Gain)> _playingEffects = new();
     private MusicStream? _music;
     private float _musicVolume = 0.01f;
     private float _musicSpeed = 1f;
@@ -38,8 +38,8 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         set
         {
             _effectVolume = Math.Clamp(value, 0f, 1f);
-            foreach (SoundEffectInstance effect in _playingEffects)
-                effect.Volume = _effectVolume;
+            foreach (var (effect, gain) in _playingEffects)
+                effect.Volume = Math.Clamp(_effectVolume * gain, 0f, 1f);
         }
     }
 
@@ -49,7 +49,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         set
         {
             _effectSpeed = Math.Clamp(value, 0.5f, 2f);
-            foreach (SoundEffectInstance effect in _playingEffects)
+            foreach (var (effect, _) in _playingEffects)
                 effect.Pitch = MathF.Log2(_effectSpeed);
         }
     }
@@ -81,7 +81,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         _music = null;
     }
 
-    public void PlayEffect(string name, bool loop = false, bool replaceExisting = true)
+    public SoundEffectInstance PlayEffect(string name, bool loop = false, bool replaceExisting = true, float gain = 1f)
     {
         if (replaceExisting)
             StopEffect();
@@ -97,10 +97,11 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         try
         {
             instance.IsLooped = loop;
-            instance.Volume = _effectVolume;
+            instance.Volume = Math.Clamp(_effectVolume * gain, 0f, 1f);
             instance.Pitch = MathF.Log2(_effectSpeed);
             instance.Play();
-            _playingEffects.Add(instance);
+            _playingEffects.Add((instance, gain));
+            return instance;
         }
         catch
         {
@@ -111,7 +112,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
 
     public void StopEffect()
     {
-        foreach (SoundEffectInstance effect in _playingEffects)
+        foreach (var (effect, _) in _playingEffects)
             effect.Dispose();
 
         _playingEffects.Clear();
@@ -124,7 +125,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
 
         for (int i = _playingEffects.Count - 1; i >= 0; i--)
         {
-            SoundEffectInstance effect = _playingEffects[i];
+            SoundEffectInstance effect = _playingEffects[i].Instance;
             if (effect.State != SoundState.Stopped)
                 continue;
 

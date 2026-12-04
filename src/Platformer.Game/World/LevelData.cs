@@ -12,6 +12,7 @@ public class LevelData
 
     public string? TileMap { get; set; }
     public string? Music { get; set; }
+    public string? ChaseMusic { get; set; }
 
     public string? PlatformSpawnPattern { get; set; }
     public PinkieBossData? Pinkie { get; set; }

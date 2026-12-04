@@ -27,6 +27,7 @@ public class Level
 
     public string? TileMapPath { get; set; }
     public string? Music { get; internal set; }
+    public string? ChaseMusic { get; internal set; }
     public HashSet<IPlatform> TiledPlatforms { get; } = new();
     public HashSet<Spike> TiledSpikes { get; } = new();
     public Dictionary<BrittlePlatform, List<(int Layer, int Index)>> 

@@ -1,4 +1,5 @@
 ﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Platformer.Game.Audio;
@@ -65,6 +66,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
     // Death and respawning
     private const float RespawnDelay = 0.4f;
     private float _deathTimer;
+    private SoundEffectInstance? _cubRoar;
+    private bool _chaseMusicPlaying;
+    private MamaBear? _mamaBear;
+    private SpriteAnimator _mamaBearAnimator = null!;
 
     // Input
     private KeyboardState _previousKeyboard;
@@ -86,7 +91,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                "level_00.json"
+                "level_01.json"
                 //"boss_01.json"
             )
         );
@@ -94,7 +99,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _player = new Player(_level.SpawnPosition);
         _player.Jumped += isFirstJump => PlaySound(isFirstJump ? "jump-big" : "jump-small");
         _player.Hurt += () => PlaySound("hit_8bit");
-        _player.Died += () => PlaySound("death_8bit");
+        _player.Died += () =>
+        {
+            _mamaBear = null;
+            ResetChaseMusic();
+            PlaySound("death_8bit");
+        };
         _checkpointManager = new CheckpointManager(_level.SpawnPosition);
 
         _camera = new Camera2D(
@@ -143,7 +153,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _kixAnimator.AddAnimation("Death", LoadFrames("Kix", "Death", "death"));
 
         _kixAnimator.Play("Idle");
-        InitializeEnemyAnimations();
+        InitializeEnemies();
         InitializePlatformSpawner();
         LoadWorldRenderers();
         _audio.PlayMusic(_level.Music);
@@ -395,10 +405,55 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.Y
         );
 
+        if (!_player.IsDead && _mamaBear is { } mamaBear)
+        {
+            float viewBottom = _camera.Position.Y + GraphicsDevice.Viewport.Height;
+            mamaBear.Chase(gameTime, _player, viewBottom);
+            _mamaBearAnimator.Update(gameTime);
+        }
+
         base.Update(gameTime);
     }
 
     private void PlaySound(string name) => _audio.PlayEffect(name, replaceExisting: false);
+
+    private void PlayCubDeathRoar()
+    {
+        if (_player.IsDead || _cubRoar is { IsDisposed: false })
+            return;
+
+        _cubRoar = _audio.PlayEffect("bear-roar", replaceExisting: false, gain: 3f);
+        if (!_chaseMusicPlaying)
+        {
+            _audio.PlayMusic(_level.ChaseMusic);
+            _chaseMusicPlaying = true;
+        }
+
+        if (_mamaBear is null)
+        {
+            _camera.Update(_player.Center, _level.CameraBounds.X, _level.CameraBounds.Y);
+            _mamaBear = new MamaBear(_camera.Position.X, _player);
+            _mamaBearAnimator.Play("Run", restart: true);
+        }
+    }
+
+    private void StopCubRoar()
+    {
+        if (_cubRoar is { IsDisposed: false } roar)
+            roar.Stop();
+
+        _cubRoar = null;
+    }
+
+    private void ResetChaseMusic()
+    {
+        StopCubRoar();
+        if (_chaseMusicPlaying)
+        {
+            _audio.PlayMusic(_level.Music);
+            _chaseMusicPlaying = false;
+        }
+    }
 
     private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
     {
@@ -629,6 +684,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
             );
         }
 
+        if (_mamaBear is { } mamaBear)
+        {
+            Texture2D bearFrame = _mamaBearAnimator.CurrentFrame;
+            Vector2 feet = new(mamaBear.Position.X + mamaBear.Width / 2f,
+                mamaBear.Position.Y + mamaBear.Height);
+            Vector2 anchor = new(bearFrame.Width / 2f, bearFrame.Height - 2f);
+            SpriteEffects facing = mamaBear.FacingRight ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+            _spriteBatch.Draw(bearFrame, feet, null, Color.White, 0f, anchor, 1f, facing, 0f);
+        }
+
         _projectileManager.Draw(_spriteBatch, _pixel);
 
         Texture2D frame = _kixAnimator.CurrentFrame;
@@ -761,6 +826,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     private void Respawn()
     {
+        _mamaBear = null;
+        ResetChaseMusic();
         _checkpointManager.Respawn(_player);
 
         foreach (IPlatform platform in _level.Platforms)
@@ -911,13 +978,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
 
         _level = LevelLoader.Load(path);
+        _mamaBear = null;
+        StopCubRoar();
+        _chaseMusicPlaying = false;
         _audio.PlayMusic(_level.Music);
 
         InitializePlatformSpawner();
 
         LoadWorldRenderers();
 
-        InitializeEnemyAnimations();
+        InitializeEnemies();
 
         _player.Respawn(_level.SpawnPosition);
 
@@ -970,12 +1040,21 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return frames;
     }
 
-    private void InitializeEnemyAnimations()
+    private void InitializeEnemies()
     {
         _enemyAnimators.Clear();
 
+        if (_level.ChaseMusic is not null)
+        {
+            _mamaBearAnimator = new SpriteAnimator { FramesPerSecond = 12f };
+            _mamaBearAnimator.AddAnimation("Run", GetAnimationFrames("MamaBear", "Run", "run", 6));
+        }
+
         foreach (Enemy enemy in _level.Enemies)
         {
+            if (_level.ChaseMusic is not null && enemy is StationaryEnemy { SpriteName: "BearCub" })
+                enemy.Died += PlayCubDeathRoar;
+
             if (enemy is Pinkie)
             {
                 SpriteAnimator pinkieAnimator = new() { FramesPerSecond = 12f };

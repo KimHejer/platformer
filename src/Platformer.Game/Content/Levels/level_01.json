@@ -1,6 +1,7 @@
 {
   "name": "Level 01 - First Steps",
   "music": "level1",
+  "chaseMusic": "chase",
   "tileMap": "TestMap.tmx",
   "width": 36000,
   "height": 2000,
@@ -8,5 +9,54 @@
     "x": 80,
     "y": 1600
   },
-  "objects": []
+  "objects": [
+    {
+      "type": "enemy",
+      "enemyType": "stationary",
+      "sprite": "BearCub",
+      "x": 541,
+      "y": 1590,
+      "width": 38,
+      "height": 42,
+      "health": 80,
+      "damage": 20,
+      "respawnAble": false
+    },
+    {
+      "type": "enemy",
+      "enemyType": "stationary",
+      "sprite": "BearCub",
+      "x": 1597,
+      "y": 1174,
+      "width": 38,
+      "height": 42,
+      "health": 80,
+      "damage": 20,
+      "respawnAble": false
+    },
+    {
+      "type": "enemy",
+      "enemyType": "stationary",
+      "sprite": "BearCub",
+      "x": 2653,
+      "y": 1398,
+      "width": 38,
+      "height": 42,
+      "health": 80,
+      "damage": 20,
+      "respawnAble": false
+    },
+    {
+      "type": "enemy",
+      "enemyType": "stationary",
+      "sprite": "BearCub",
+      "x": 7501,
+      "y": 1654,
+      "width": 38,
+      "height": 42,
+      "health": 80,
+      "damage": 20,
+      "respawnAble": false
+    }
+  ]
 }

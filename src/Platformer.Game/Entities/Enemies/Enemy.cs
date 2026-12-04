@@ -16,6 +16,7 @@ public abstract class Enemy
     public int ContactDamage { get; }
 
     public bool IsDead => Health.IsDead;
+    public event Action? Died;
 
     public string SpriteName { get; }
 
@@ -55,8 +56,12 @@ public abstract class Enemy
 
     public void TakeDamage(int amount)
     {
-        if (!IsDead)
-            Health.TakeDamage(amount);
+        if (IsDead)
+            return;
+
+        Health.TakeDamage(amount);
+        if (IsDead)
+            Died?.Invoke();
     }
 
     public void SetPosition(Vector2 position)
@@ -71,7 +76,11 @@ public abstract class Enemy
 
     public virtual void Kill()
     {
+        if (IsDead)
+            return;
+
         Health.Kill();
+        Died?.Invoke();
     }
 
     public abstract void Reset();

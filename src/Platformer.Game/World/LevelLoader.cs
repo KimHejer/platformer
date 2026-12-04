@@ -40,6 +40,7 @@ public static class LevelLoader
 
         level.PlatformSpawnPattern = data.PlatformSpawnPattern;
         level.Music = data.Music;
+        level.ChaseMusic = data.ChaseMusic;
 
         string contentDirectory = Path.GetFullPath(
             Path.Combine(Path.GetDirectoryName(path)!, "..")
