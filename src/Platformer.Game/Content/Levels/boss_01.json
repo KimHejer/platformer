@@ -1,6 +1,7 @@
 
 {
   "name": "Level 01 - Pinkie",
+  "music": "pinkie",
   "tileMap": "Dajwor6.tmx",
   "platformSpawnPattern": "pinkie_normal",
   "width": 3200,

@@ -1,5 +1,6 @@
 {
   "name": "Level 01 - First Steps",
+  "music": "level1",
   "tileMap": "TestMap.tmx",
   "width": 36000,
   "height": 2000,

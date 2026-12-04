@@ -26,6 +26,7 @@ public class Level
     public List <JumpRestore> JumpRestores { get; } = new();
 
     public string? TileMapPath { get; set; }
+    public string? Music { get; internal set; }
     public HashSet<IPlatform> TiledPlatforms { get; } = new();
     public HashSet<Spike> TiledSpikes { get; } = new();
     public Dictionary<BrittlePlatform, List<(int Layer, int Index)>> 

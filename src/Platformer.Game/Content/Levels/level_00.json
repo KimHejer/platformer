@@ -1,5 +1,6 @@
 {
   "name": "Tutorial - Movement",
+  "music": "tutorial",
   "width": 2800,
   "height": 900,
   "spawn": {

@@ -1,6 +1,7 @@
 ﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Platformer.Game.Audio;
 
 using Platformer.Game.Entities;
 using Platformer.Game.World;
@@ -42,6 +43,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private PlatformRenderer? _platformRenderer;
     private PlatformSpawner? _bossPlatformSpawner;
     private bool _arenaPlatformsFrozen;
+    private readonly AudioSystem _audio = new(Path.Combine(AppContext.BaseDirectory, "Content", "Audio"));
 
     // Player
     private Player _player = null!;
@@ -137,11 +139,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         InitializeEnemyAnimations();
         InitializePlatformSpawner();
         LoadWorldRenderers();
-
+        _audio.PlayMusic(_level.Music);
     }
 
     protected override void Update(GameTime gameTime)
     {
+        _audio.Update();
         KeyboardState keyboard = Keyboard.GetState();
 
         if (keyboard.IsKeyDown(Keys.Escape)) 
@@ -891,6 +894,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
 
         _level = LevelLoader.Load(path);
+        _audio.PlayMusic(_level.Music);
 
         InitializePlatformSpawner();
 
@@ -1042,6 +1046,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     protected override void UnloadContent()
     {
+        _audio.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;
 

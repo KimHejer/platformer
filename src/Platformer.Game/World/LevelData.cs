@@ -11,6 +11,7 @@ public class LevelData
     public List<LevelObjectData> Objects { get; set; } = new();
 
     public string? TileMap { get; set; }
+    public string? Music { get; set; }
 
     public string? PlatformSpawnPattern { get; set; }
     public PinkieBossData? Pinkie { get; set; }

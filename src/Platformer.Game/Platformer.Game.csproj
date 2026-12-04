@@ -27,6 +27,7 @@
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.*" />
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.*" />
+    <PackageReference Include="NVorbis" Version="0.10.4" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Content\Sprites\**\*.png"
@@ -40,5 +41,9 @@
 
     <None Update="Content\Platforms\**\*"
           CopyToOutputDirectory="PreserveNewest" />
+
+    <None Update="Content\Audio\Music\**\*.ogg;Content\Audio\Effects\**\*.wav"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
