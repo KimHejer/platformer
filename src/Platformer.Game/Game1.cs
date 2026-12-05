@@ -28,7 +28,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
 {
     // Graphics
     private readonly GraphicsDeviceManager _graphics;
+    private static readonly Point GameViewSize = new(2400, 1200);
+    private const int GameViewAspectRatio = 2;
+    private const int DefaultWindowHeight = 1280;
+    private const float MaxAxisStretch = 1.18f;
     private SpriteBatch _spriteBatch = null!;
+    private RenderTarget2D _gameView = null!;
+    private Point _windowedSize;
     private Texture2D _pixel = null!;
     private Texture2D _spikeTexture = null!;
     private SpriteAssets _spriteAssets = null!;
@@ -78,8 +84,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
     public Game1()
     {
         _graphics = new GraphicsDeviceManager(this);
-        _graphics.PreferredBackBufferWidth = 2400;
-        _graphics.PreferredBackBufferHeight = 1200;
+        DisplayMode display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+        // Leave room for the window frame and desktop taskbar on smaller displays.
+        int windowHeight = Math.Max(1, Math.Min(DefaultWindowHeight,
+            Math.Min((display.Width - 64) / GameViewAspectRatio, display.Height - 96)));
+        _windowedSize = new Point(windowHeight * GameViewAspectRatio, windowHeight);
+        _graphics.HardwareModeSwitch = false;
+        ConfigureDisplay();
         Window.AllowUserResizing = true;
         Window.KeyDown += OnGameplayKeyDown;
         Window.KeyUp += OnGameplayKeyUp;
@@ -116,10 +127,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         };
         _checkpointManager = new CheckpointManager(_level.SpawnPosition);
 
-        _camera = new Camera2D(
-            GraphicsDevice.Viewport.Width,
-            GraphicsDevice.Viewport.Height
-        );
+        _camera = new Camera2D(GameViewSize.X, GameViewSize.Y);
 
         _projectileManager = new ProjectileManager();
         _projectileManager.EnemyHit += () => PlaySound("hit_8bit");
@@ -131,6 +139,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     protected override void LoadContent()
     {
         _spriteBatch = new SpriteBatch(GraphicsDevice);
+        _gameView = new RenderTarget2D(GraphicsDevice, GameViewSize.X, GameViewSize.Y);
 
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
@@ -175,13 +184,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         KeyboardState keyboard = Keyboard.GetState();
         KeyboardState previous = _previousKeyboard;
         _previousKeyboard = keyboard;
-        Point viewport = GraphicsDevice.Viewport.Bounds.Size;
-        if (_camera.Resize(viewport.X, viewport.Y))
-            _camera.Update(_player.Center, _level.CameraBounds.X, _level.CameraBounds.Y);
-
         if (_settingsOpen)
         {
-            SettingsResult result = _settingsMenu.Update(keyboard, previous, Mouse.GetState(), viewport);
+            MouseState mouse = Mouse.GetState();
+            SettingsResult result = _settingsMenu.Update(keyboard, previous, mouse,
+                GameViewPointer(mouse.Position), GameViewSize);
+            ApplyDisplay();
             if (result != SettingsResult.StayOpen)
             {
                 _settingsMenu.ApplyAudio();
@@ -396,7 +404,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.Y
         );
 
-        _chaseEncounter.Update(gameTime, viewport);
+        _chaseEncounter.Update(gameTime, GameViewSize);
 
         base.Update(gameTime);
     }
@@ -505,13 +513,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
     /// <inheritdoc/>
     protected override void Draw(GameTime gameTime)
     {
+        GraphicsDevice.SetRenderTarget(_gameView);
         GraphicsDevice.Clear(Color.CornflowerBlue);
 
         _spriteBatch.Begin(
             samplerState: SamplerState.PointClamp,
             transformMatrix: _camera.Transform);
         
-        Point viewportSize = GraphicsDevice.Viewport.Bounds.Size;
+        Point viewportSize = GameViewSize;
         CheckpointZone? activeCheckpoint = _checkpointManager.ActiveZone;
         float pulse = 0.5f + 0.5f * MathF.Sin((float)(gameTime.TotalGameTime.TotalSeconds % 2.8) * MathHelper.TwoPi / 2.8f);
         Color glowColor = Color.Lerp(new Color(95, 255, 185), new Color(125, 204, 255), pulse);
@@ -740,7 +749,68 @@ public class Game1 : Microsoft.Xna.Framework.Game
         if (_settingsOpen)
             _settingsMenu.Draw(_spriteBatch, _pixel, viewportSize);
 
+        GraphicsDevice.SetRenderTarget(null);
+        GraphicsDevice.Clear(Color.Black);
+        Rectangle destination = GameViewDestination();
+        if (!destination.IsEmpty)
+        {
+            _spriteBatch.Begin(samplerState: SamplerState.PointClamp, blendState: BlendState.Opaque);
+            _spriteBatch.Draw(_gameView, destination, Color.White);
+            _spriteBatch.End();
+        }
+
         base.Draw(gameTime);
+    }
+
+    private void ConfigureDisplay()
+    {
+        DisplayMode display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+        _graphics.IsFullScreen = _settings.Fullscreen;
+        _graphics.PreferredBackBufferWidth = _settings.Fullscreen ? display.Width : _windowedSize.X;
+        _graphics.PreferredBackBufferHeight = _settings.Fullscreen ? display.Height : _windowedSize.Y;
+    }
+
+    private void ApplyDisplay()
+    {
+        if (_graphics.IsFullScreen == _settings.Fullscreen)
+            return;
+
+        if (_settings.Fullscreen)
+            _windowedSize = GraphicsDevice.Viewport.Bounds.Size;
+
+        ConfigureDisplay();
+        _graphics.ApplyChanges();
+    }
+
+    private Rectangle GameViewDestination()
+    {
+        PresentationParameters backBuffer = GraphicsDevice.PresentationParameters;
+        int bufferWidth = backBuffer.BackBufferWidth;
+        int bufferHeight = backBuffer.BackBufferHeight;
+        if (bufferWidth <= 0 || bufferHeight <= 0)
+            return Rectangle.Empty;
+
+        if (_settings.Scaling == DisplayScaling.Fill)
+            return new Rectangle(0, 0, bufferWidth, bufferHeight);
+
+        float stretch = _settings.Scaling == DisplayScaling.Fit ? 1f : MaxAxisStretch;
+        int width = Math.Min(bufferWidth, (int)(bufferHeight * GameViewAspectRatio * stretch));
+        int height = Math.Min(bufferHeight, Math.Max(1, (int)(bufferWidth * stretch / GameViewAspectRatio)));
+        return new Rectangle((bufferWidth - width) / 2, (bufferHeight - height) / 2, width, height);
+    }
+
+    private Point GameViewPointer(Point pointer)
+    {
+        Rectangle destination = GameViewDestination();
+        Rectangle client = Window.ClientBounds;
+        if (destination.IsEmpty || client.Width <= 0 || client.Height <= 0)
+            return new Point(-1, -1);
+
+        PresentationParameters backBuffer = GraphicsDevice.PresentationParameters;
+        float x = (float)pointer.X * backBuffer.BackBufferWidth / client.Width - destination.X;
+        float y = (float)pointer.Y * backBuffer.BackBufferHeight / client.Height - destination.Y;
+        return new Point((int)MathF.Floor(x * GameViewSize.X / destination.Width),
+            (int)MathF.Floor(y * GameViewSize.Y / destination.Height));
     }
 
     private void Respawn()
@@ -1005,6 +1075,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _pixel?.Dispose();
         _spikeTexture?.Dispose();
         _spriteBatch?.Dispose();
+        _gameView?.Dispose();
         _checkpointGlowTexture?.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;

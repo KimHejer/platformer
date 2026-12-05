@@ -41,6 +41,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     ];
     private static readonly Rectangle AudioTab = new(25, 98, 190, 36);
     private static readonly Rectangle ControlsTab = new(25, 144, 190, 36);
+    private static readonly Rectangle DisplayTab = new(25, 190, 190, 36);
     private static readonly Rectangle ResumeButton = new(25, 373, 190, 36);
     private static readonly Rectangle QuitButton = new(25, 421, 190, 36);
     private static readonly Rectangle RestoreButton = new(349, 407, 202, 39);
@@ -54,7 +55,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private static readonly Color Focus = new(47, 63, 70);
     private static readonly Color Gold = new(237, 175, 105);
 
-    private bool _controls;
+    private enum Category { Audio, Controls, Display }
+    private Category _category;
     private int _selected;
     private int? _dragging;
     private GameAction? _binding;
@@ -66,7 +68,12 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private bool _confirmingExit;
     private bool _exitSelected;
 
-    private int RowCount => _controls ? Actions.Length : AudioLabels.Length;
+    private int RowCount => _category switch
+    {
+        Category.Controls => Actions.Length,
+        Category.Display => 2,
+        _ => AudioLabels.Length
+    };
 
     /// <summary>Starts a settings draft and records the current mouse state.</summary>
     public void Open(MouseState mouse)
@@ -82,7 +89,9 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             MasterVolume = settings.MasterVolume,
             MusicVolume = settings.MusicVolume,
             EffectsVolume = settings.EffectsVolume,
-            Bindings = new(settings.Bindings)
+            Bindings = new(settings.Bindings),
+            Fullscreen = settings.Fullscreen,
+            Scaling = settings.Scaling
         };
     }
 
@@ -97,14 +106,15 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     }
 
     /// <summary>Handles one frame of input and reports the requested menu action.</summary>
-    public SettingsResult Update(KeyboardState keyboard, KeyboardState previous, MouseState mouse, Point viewport)
+    public SettingsResult Update(KeyboardState keyboard, KeyboardState previous, MouseState mouse,
+        Point viewportPointer, Point viewport)
     {
         bool Pressed(Keys key) => keyboard.IsKeyDown(key) && previous.IsKeyUp(key);
         bool mouseDown = mouse.LeftButton == ButtonState.Pressed;
         bool clicked = mouseDown && _previousMouse == ButtonState.Released;
         _previousMouse = mouse.LeftButton;
         Matrix inverse = Matrix.Invert(Layout(viewport));
-        Point pointer = Vector2.Transform(mouse.Position.ToVector2(), inverse).ToPoint();
+        Point pointer = Vector2.Transform(viewportPointer.ToVector2(), inverse).ToPoint();
         _pointer = pointer;
 
         if (_confirmingExit)
@@ -127,9 +137,10 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         }
         if (clicked && ResumeButton.Contains(pointer))
             return SettingsResult.Resume;
-        if (clicked && (AudioTab.Contains(pointer) || ControlsTab.Contains(pointer)))
+        if (clicked && (AudioTab.Contains(pointer) || ControlsTab.Contains(pointer) || DisplayTab.Contains(pointer)))
         {
-            SelectCategory(ControlsTab.Contains(pointer));
+            SelectCategory(DisplayTab.Contains(pointer) ? Category.Display :
+                ControlsTab.Contains(pointer) ? Category.Controls : Category.Audio);
             return SettingsResult.StayOpen;
         }
         if (clicked && (RestoreButton.Contains(pointer) || SaveButton.Contains(pointer)))
@@ -166,7 +177,12 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             return SettingsResult.Resume;
 
         if (Pressed(Keys.Tab))
-            SelectCategory(!_controls);
+            SelectCategory(_category switch
+            {
+                Category.Audio => Category.Controls,
+                Category.Controls => Category.Display,
+                _ => Category.Audio
+            });
 
         int focusCount = RowCount + 4;
         if (Pressed(Keys.Up))
@@ -182,8 +198,10 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                     continue;
 
                 _selected = row;
-                if (_controls)
+                if (_category == Category.Controls)
                     BeginBinding();
+                else if (_category == Category.Display)
+                    ChangeDisplay(row, 1);
                 else if (pointer.X >= Slider(row).Left - 8)
                     _dragging = row;
                 break;
@@ -199,11 +217,16 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             SetVolume(slider, (pointer.X - track.Left) / (float)track.Width);
         }
 
-        if (_selected < RowCount && !_controls)
+        if (_selected < RowCount && _category != Category.Controls)
         {
             int step = (Pressed(Keys.Right) ? 1 : 0) - (Pressed(Keys.Left) ? 1 : 0);
             if (step != 0)
-                SetVolume(_selected, GetVolume(_selected) + step * 0.01f);
+            {
+                if (_category == Category.Display)
+                    ChangeDisplay(_selected, step);
+                else
+                    SetVolume(_selected, GetVolume(_selected) + step * 0.01f);
+            }
         }
 
         if (!Pressed(Keys.Enter))
@@ -217,8 +240,10 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             return SettingsResult.Resume;
         else if (_selected == RowCount + 3)
             OpenExitConfirmation();
-        else if (_controls)
+        else if (_category == Category.Controls)
             BeginBinding();
+        else if (_category == Category.Display)
+            ChangeDisplay(_selected, 1);
         return SettingsResult.StayOpen;
     }
 
@@ -237,13 +262,25 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         _rejectedKey = false;
     }
 
-    private void SelectCategory(bool controls)
+    private void SelectCategory(Category category)
     {
-        _controls = controls;
+        _category = category;
         _selected = 0;
         _dragging = null;
         _binding = null;
         _notice = null;
+    }
+
+    private void ChangeDisplay(int row, int direction)
+    {
+        _notice = null;
+        if (row == 0)
+            _draft.Fullscreen = !_draft.Fullscreen;
+        else
+        {
+            int count = Enum.GetValues<DisplayScaling>().Length;
+            _draft.Scaling = (DisplayScaling)(((int)_draft.Scaling + direction + count) % count);
+        }
     }
 
     private float GetVolume(int row) => row switch
@@ -269,8 +306,13 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     {
         _binding = null;
         var defaults = new GameSettings();
-        if (_controls)
+        if (_category == Category.Controls)
             _draft.Bindings = defaults.Bindings;
+        else if (_category == Category.Display)
+        {
+            _draft.Fullscreen = defaults.Fullscreen;
+            _draft.Scaling = defaults.Scaling;
+        }
         else
         {
             _draft.MasterVolume = defaults.MasterVolume;
@@ -285,8 +327,13 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private void SavePage()
     {
         _binding = null;
-        if (_controls)
+        if (_category == Category.Controls)
             settings.Bindings = new(_draft.Bindings);
+        else if (_category == Category.Display)
+        {
+            settings.Fullscreen = _draft.Fullscreen;
+            settings.Scaling = _draft.Scaling;
+        }
         else
         {
             settings.MasterVolume = _draft.MasterVolume;
@@ -313,29 +360,39 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         batch.Draw(pixel, new Rectangle(226, 18, 2, 448), new Color(88, 65, 66));
 
         DrawText(batch, "Settings", 30, 32, Gold, 1.5f);
-        DrawText(batch, _controls ? "Key bindings" : "Audio", 246, 32, Color.White, 1.5f);
+        DrawText(batch, _category == Category.Controls ? "Key bindings" : _category.ToString(),
+            246, 32, Color.White, 1.5f);
         batch.Draw(pixel, new Rectangle(246, 76, 439, 2), new Color(76, 62, 74));
-        Button(AudioTab, "Audio", !_controls);
-        Button(ControlsTab, "Key bindings", _controls);
+        Button(AudioTab, "Audio", _category == Category.Audio);
+        Button(ControlsTab, "Key bindings", _category == Category.Controls);
+        Button(DisplayTab, "Display", _category == Category.Display);
 
         // Use the game's idle sprite in a small framed portrait.
-        batch.Draw(pixel, new Rectangle(60, 211, 120, 128), new Color(72, 58, 64));
-        batch.Draw(pixel, new Rectangle(64, 215, 112, 120), new Color(25, 39, 54));
-        batch.Draw(pixel, new Rectangle(71, 230, 98, 98), new Color(32, 56, 68));
-        batch.Draw(pixel, new Rectangle(76, 316, 88, 7), new Color(18, 30, 43));
-        batch.Draw(portrait, new Rectangle(78, 239, 84, 78), new Rectangle(54, 19, 84, 78), Color.White);
+        batch.Draw(pixel, new Rectangle(60, 231, 120, 128), new Color(72, 58, 64));
+        batch.Draw(pixel, new Rectangle(64, 235, 112, 120), new Color(25, 39, 54));
+        batch.Draw(pixel, new Rectangle(71, 250, 98, 98), new Color(32, 56, 68));
+        batch.Draw(pixel, new Rectangle(76, 336, 88, 7), new Color(18, 30, 43));
+        batch.Draw(portrait, new Rectangle(78, 259, 84, 78), new Rectangle(54, 19, 84, 78), Color.White);
 
         for (int row = 0; row < RowCount; row++)
         {
             Rectangle bounds = Row(row);
             batch.Draw(pixel, bounds, row == _selected ? Focus : Surface);
 
-            if (_controls)
+            if (_category == Category.Controls)
             {
                 var (action, label) = Actions[row];
                 DrawText(batch, label, bounds.Left + 10, bounds.Top + 4, Color.White);
                 string key = _binding == action ? "Press a key" : _draft.KeyFor(action).ToString();
                 DrawText(batch, key, bounds.Right - 10 - key.Length * FontWidth, bounds.Top + 4, Accent);
+            }
+            else if (_category == Category.Display)
+            {
+                string label = row == 0 ? "Window mode" : "Scaling";
+                string value = row == 0 ? (_draft.Fullscreen ? "Fullscreen" : "Windowed") : _draft.Scaling.ToString();
+                int labelTop = bounds.Center.Y - FontHeight / 2;
+                DrawText(batch, label, bounds.Left + 10, labelTop, Color.White);
+                DrawText(batch, value, bounds.Right - 10 - value.Length * FontWidth, labelTop, Accent);
             }
             else
             {
@@ -358,7 +415,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         Button(QuitButton, "Exit game", _selected == RowCount + 3);
         string hint = _binding switch
         {
-            null => _notice ?? "",
+            null => _notice ?? (_category == Category.Display ? "Click a setting or use Left / Right." : ""),
             _ when _rejectedKey => "Key unavailable. Try another.",
             GameAction.Settings => "Press a key    Esc: restore default",
             _ => "Press a key    Esc: cancel"
@@ -403,7 +460,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         }
     }
 
-    private Rectangle Row(int row) => _controls
+    private Rectangle Row(int row) => _category == Category.Controls
         ? new Rectangle(246, 102 + row * 35, 439, 31)
         : new Rectangle(246, 110 + row * 55, 439, 42);
     private Rectangle Slider(int row) => new(445, Row(row).Top + 16, 165, 8);

@@ -24,7 +24,18 @@ public enum GameAction
     ToggleFireMode
 }
 
-/// <summary>Stores and persists volume settings and key bindings.</summary>
+/// <summary>Controls how the game view fits the window.</summary>
+public enum DisplayScaling
+{
+    /// <summary>Fills common aspect ratios with limited stretching.</summary>
+    Balanced,
+    /// <summary>Preserves the original aspect ratio.</summary>
+    Fit,
+    /// <summary>Uses the entire window.</summary>
+    Fill
+}
+
+/// <summary>Stores and persists audio, controls, and display preferences.</summary>
 public sealed class GameSettings
 {
     private static readonly string FilePath = Path.Combine(
@@ -37,6 +48,10 @@ public sealed class GameSettings
     public float MusicVolume { get; set; } = 0.01f;
     /// <summary>Gets or sets the sound-effect gain from zero to one.</summary>
     public float EffectsVolume { get; set; } = 0.01f;
+    /// <summary>Gets or sets whether the game starts in fullscreen.</summary>
+    public bool Fullscreen { get; set; }
+    /// <summary>Gets or sets the viewport scaling policy.</summary>
+    public DisplayScaling Scaling { get; set; }
     /// <summary>Gets or sets the key assigned to each gameplay action.</summary>
     public Dictionary<GameAction, Keys> Bindings { get; set; } = new()
     {
@@ -92,6 +107,8 @@ public sealed class GameSettings
             saved.MasterVolume = Math.Clamp(saved.MasterVolume, 0f, 1f);
             saved.MusicVolume = Math.Clamp(saved.MusicVolume, 0f, 1f);
             saved.EffectsVolume = Math.Clamp(saved.EffectsVolume, 0f, 1f);
+            if (!Enum.IsDefined(saved.Scaling))
+                saved.Scaling = defaults.Scaling;
             return saved;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
