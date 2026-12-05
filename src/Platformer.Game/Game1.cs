@@ -70,6 +70,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SoundEffectInstance? _cubRoar;
     private bool _chaseMusicPlaying;
     private MamaBear? _mamaBear;
+    private HunterShot? _hunterShot;
     private SpriteAnimator _mamaBearAnimator = null!;
 
     // Input
@@ -103,6 +104,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _player.Died += () =>
         {
             _mamaBear = null;
+            _hunterShot = null;
             ResetChaseMusic();
             PlaySound("death_8bit");
         };
@@ -406,6 +408,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.Y
         );
 
+        if (!_player.IsDead)
+            UpdateHunterShot(gameTime);
+
         if (!_player.IsDead && _mamaBear is { } mamaBear)
         {
             float viewBottom = _camera.Position.Y + GraphicsDevice.Viewport.Height;
@@ -417,6 +422,46 @@ public class Game1 : Microsoft.Xna.Framework.Game
     }
 
     private void PlaySound(string name) => _audio.PlayEffect(name, replaceExisting: false);
+
+    private void UpdateHunterShot(GameTime gameTime)
+    {
+        float seconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        if (_hunterShot is { } shot)
+        {
+            var hit = shot.Update(seconds, _player.Hitbox, _mamaBear?.Hitbox);
+            if (hit.Bear)
+            {
+                _mamaBear = null;
+                ResetChaseMusic();
+            }
+
+            if (!shot.IsActive)
+                _hunterShot = null;
+
+            if (hit.Player)
+                _player.Kill();
+
+            return;
+        }
+
+        if (_mamaBear is null || _hunterTexture is not { } texture)
+            return;
+
+        Vector2 view = _camera.Position;
+        Viewport viewport = GraphicsDevice.Viewport;
+        foreach (var (feet, topPelletTarget) in _level.Hunters)
+        {
+            Rectangle bounds = HunterBounds(texture, feet);
+            if (bounds.Left < view.X || bounds.Top < view.Y ||
+                bounds.Right > view.X + viewport.Width || bounds.Bottom > view.Y + viewport.Height)
+                continue;
+
+            Vector2 muzzle = feet + new Vector2(-62f, -67f);
+            _hunterShot = new HunterShot(muzzle, -Vector2.UnitX, topPelletTarget);
+            PlaySound("shot-1");
+            break;
+        }
+    }
 
     private void PlayCubDeathRoar()
     {
@@ -631,9 +676,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         if (_hunterTexture is { } hunterTexture)
         {
-            Vector2 feetAnchor = new(hunterTexture.Width / 2f, hunterTexture.Height);
-            foreach (Vector2 feet in _level.HunterPositions)
-                _spriteBatch.Draw(hunterTexture, feet - feetAnchor, Color.White);
+            foreach (var (feet, _) in _level.Hunters)
+                _spriteBatch.Draw(hunterTexture, HunterBounds(hunterTexture, feet), Color.White);
         }
 
         foreach (Enemy enemy in _level.Enemies)
@@ -757,6 +801,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         _tiledRenderer?.DrawCheckpointGlow(_spriteBatch, tileGlow);
+        _hunterShot?.Draw(_spriteBatch, _pixel, _checkpointTexture);
 
         _spriteBatch.End();
 
@@ -835,6 +880,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private void Respawn()
     {
         _mamaBear = null;
+        _hunterShot = null;
         ResetChaseMusic();
         _checkpointManager.Respawn(_player);
 
@@ -987,6 +1033,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _level = LevelLoader.Load(path);
         _mamaBear = null;
+        _hunterShot = null;
         StopCubRoar();
         _chaseMusicPlaying = false;
         _audio.PlayMusic(_level.Music);
@@ -1105,9 +1152,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
     }
 
+    private static Rectangle HunterBounds(Texture2D texture, Vector2 feet) =>
+        new((int)feet.X - texture.Width / 2, (int)feet.Y - texture.Height, texture.Width, texture.Height);
+
     private void LoadWorldRenderers()
     {
-        _hunterTexture = _level.HunterPositions.Count > 0
+        _hunterTexture = _level.Hunters.Count > 0
             ? GetAnimationFrames("Hunter", "Idle", "idle", 1)[0]
             : null;
 

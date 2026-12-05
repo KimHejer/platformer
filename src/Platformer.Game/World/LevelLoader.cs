@@ -173,7 +173,10 @@ public static class LevelLoader
                     break;
 
                 case "hunter":
-                    level.HunterPositions.Add(new Vector2(obj.X, obj.Y));
+                    Vector2? topPelletTarget = obj.TopPelletTarget is { } target
+                        ? new Vector2(target.X, target.Y)
+                        : null;
+                    level.Hunters.Add((new Vector2(obj.X, obj.Y), topPelletTarget));
                     break;
                 
                 case "checkpoint":

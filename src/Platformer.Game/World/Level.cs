@@ -21,7 +21,7 @@ public class Level
     public List<IPlatform> Platforms { get; } = new();
     public List<Spike> Spikes { get; } = new();
     public List<Enemy> Enemies { get; } = new();
-    public List<Vector2> HunterPositions { get; } = new();
+    public List<(Vector2 Feet, Vector2? TopPelletTarget)> Hunters { get; } = new();
     public List<CheckpointZone> Checkpoints { get; } = new();
     public List<LevelTransition> LevelTransitions { get; } = new();
     public List <JumpRestore> JumpRestores { get; } = new();
