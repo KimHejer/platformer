@@ -1,0 +1,17 @@
+# Platformer runtime and build requirements
+# This is a C# project. NuGet restores dependencies from
+# src/Platformer.Game/Platformer.Game.csproj. There are no Python packages to install.
+#
+# .NET SDK with .slnx support and the .NET 9 targeting pack
+# .NET runtime 9.0, or a compatible later runtime via Major roll-forward
+# MonoGame.Framework.DesktopGL 3.8.* (NuGet)
+# MonoGame.Content.Builder.Task 3.8.* (NuGet)
+# NVorbis 0.10.4 (NuGet)
+# MonoGame MGCB 3.8.6 (local .NET tool)
+# MonoGame MGCB editors 3.8.6 (optional, local .NET tools for content editing)
+# Tiled (optional, for editing TMX and TSX files)
+#
+# From the repository root:
+#   dotnet tool restore --tool-manifest src/Platformer.Game/.config/dotnet-tools.json
+#   dotnet restore Platformer.slnx
+#   dotnet build Platformer.slnx --no-restore

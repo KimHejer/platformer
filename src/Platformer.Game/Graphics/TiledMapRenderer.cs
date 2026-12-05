@@ -8,6 +8,7 @@ using Platformer.Game.World.Platforms;
 
 namespace Platformer.Game.Graphics;
 
+/// <summary>Draws visible Tiled layers and active checkpoint overlays.</summary>
 public sealed class TiledMapRenderer : IDisposable
 {
     private readonly TiledMapData _map;
@@ -25,6 +26,7 @@ public sealed class TiledMapRenderer : IDisposable
         SpriteEffects Effects, float Opacity)> _checkpointGlowTiles = new();
 
 
+    /// <summary>Initializes a new <see cref="TiledMapRenderer"/> instance.</summary>
     public TiledMapRenderer(
         GraphicsDevice graphicsDevice,
         TiledMapData map,
@@ -53,6 +55,7 @@ public sealed class TiledMapRenderer : IDisposable
         }
     }
 
+    /// <summary>Draws the visible tiles for the specified rendering pass.</summary>
     public void Draw(
         SpriteBatch batch,
         bool foreground,
@@ -135,6 +138,7 @@ public sealed class TiledMapRenderer : IDisposable
         }
     }
 
+    /// <summary>Draws queued checkpoint overlays and clears the queue.</summary>
     public void DrawCheckpointGlow(SpriteBatch batch, Color color)
     {
         // Draw after both tile passes so foreground tiles cannot cover the cue.
@@ -147,7 +151,9 @@ public sealed class TiledMapRenderer : IDisposable
         _checkpointGlowTiles.Clear();
     }
 
+    /// <summary>Gets renderer-owned atlas textures indexed by their first global tile ID.</summary>
     public IReadOnlyDictionary<uint, Texture2D> TilesetTextures => _textures;
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         foreach (Texture2D texture in _textures.Values)

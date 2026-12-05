@@ -3,26 +3,39 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Platformer.Game.Settings;
 
+/// <summary>Identifies a rebindable gameplay action.</summary>
 public enum GameAction
 {
+    /// <summary>Move left.</summary>
     MoveLeft,
+    /// <summary>Move right.</summary>
     MoveRight,
+    /// <summary>Jump or spend an available midair jump.</summary>
     Jump,
+    /// <summary>Drop through a one-way platform.</summary>
     Drop,
+    /// <summary>Fire the equipped weapon.</summary>
     Shoot,
+    /// <summary>Restart at the active checkpoint.</summary>
     Reset,
+    /// <summary>Open the settings menu.</summary>
     Settings
 }
 
+/// <summary>Stores and persists volume settings and key bindings.</summary>
 public sealed class GameSettings
 {
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Platformer", "settings.json");
 
+    /// <summary>Gets or sets the overall volume gain from zero to one.</summary>
     public float MasterVolume { get; set; } = 1f;
+    /// <summary>Gets or sets the background music gain from zero to one.</summary>
     public float MusicVolume { get; set; } = 0.01f;
+    /// <summary>Gets or sets the sound-effect gain from zero to one.</summary>
     public float EffectsVolume { get; set; } = 0.01f;
+    /// <summary>Gets or sets the key assigned to each gameplay action.</summary>
     public Dictionary<GameAction, Keys> Bindings { get; set; } = new()
     {
         [GameAction.MoveLeft] = Keys.A,
@@ -34,8 +47,10 @@ public sealed class GameSettings
         [GameAction.Settings] = Keys.Escape
     };
 
+    /// <summary>Gets the current binding for the specified action.</summary>
     public Keys KeyFor(GameAction action) => Bindings[action];
 
+    /// <summary>Assigns an available key and reports whether the binding was accepted.</summary>
     public bool TryBind(GameAction action, Keys key)
     {
         if (key == Keys.None || (key == Keys.Escape && action != GameAction.Settings) ||
@@ -46,6 +61,7 @@ public sealed class GameSettings
         return true;
     }
 
+    /// <summary>Loads local settings and uses defaults for missing or invalid data.</summary>
     public static GameSettings Load()
     {
         try
@@ -73,6 +89,7 @@ public sealed class GameSettings
         }
     }
 
+    /// <summary>Writes settings to local storage and reports success.</summary>
     public bool Save()
     {
         string temporary = FilePath + $".{Guid.NewGuid():N}.tmp";

@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.World.Platforms;
 
+/// <summary>Loads reusable platform definitions from JSON.</summary>
 public static class PlatformDefinitionLoader
 {
     private sealed class CatalogData
@@ -24,6 +25,7 @@ public static class PlatformDefinitionLoader
         public int CollisionHeight { get; set; }
     }
 
+    /// <summary>Reads and validates the configured data.</summary>
     public static IReadOnlyDictionary<string, PlatformDefinition> Load(
         string path)
     {

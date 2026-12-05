@@ -3,8 +3,10 @@ using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.Physics;
 
+/// <summary>Tests triangular hazards against rectangular hitboxes.</summary>
 public static class TriangleCollision
 {
+    /// <summary>Tests whether the triangle and rectangle overlap.</summary>
     public static bool Intersects(Triangle triangle, Rectangle rect)
     {
         Vector2[] trianglePoints =

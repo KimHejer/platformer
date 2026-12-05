@@ -12,6 +12,7 @@ using Platformer.Game.World.Platforms.Movement;
 
 namespace Platformer.Game.World;
 
+/// <summary>Builds a playable level from JSON and optional Tiled map data.</summary>
 public static class LevelLoader
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -19,6 +20,9 @@ public static class LevelLoader
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>Loads level JSON, builds gameplay objects, and attaches optional Tiled data.</summary>
+    /// <param name="path">The level JSON path. Map and platform paths resolve from its content directory.</param>
+    /// <returns>The initialized level and its runtime objects.</returns>
     public static Level Load(string path)
     {
         string json = File.ReadAllText(path);

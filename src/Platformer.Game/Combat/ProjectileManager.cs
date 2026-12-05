@@ -9,16 +9,20 @@ using Platformer.Game.Entities;
 
 namespace Platformer.Game.Combat;
 
+/// <summary>Updates projectiles and resolves their interactions with terrain and actors.</summary>
 public class ProjectileManager
 {
     private readonly List<Projectile> _projectiles = new();
+    /// <summary>Occurs when a projectile hits an enemy.</summary>
     public event Action? EnemyHit;
 
+    /// <summary>Registers a projectile for simulation.</summary>
     public void Add(Projectile projectile)
     {
         _projectiles.Add(projectile);
     }
 
+    /// <summary>Advances projectiles and resolves damage and collision for the frame.</summary>
     public void Update(
         GameTime gameTime,
         IReadOnlyList<IPlatform> platforms,
@@ -110,6 +114,7 @@ public class ProjectileManager
         return false;
     }
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public void Draw(
         SpriteBatch spriteBatch,
         Texture2D pixel
@@ -121,6 +126,7 @@ public class ProjectileManager
         }
     }
 
+    /// <summary>Deactivates and removes all projectiles.</summary>
     public void Clear()
     {
         foreach (Projectile projectile in _projectiles)

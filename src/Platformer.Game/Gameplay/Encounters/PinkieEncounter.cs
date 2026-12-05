@@ -13,6 +13,7 @@ using Platformer.Game.World.Transitions;
 
 namespace Platformer.Game.Gameplay.Encounters;
 
+/// <summary>Coordinates Pinkie's arena, attack presentation, and victory.</summary>
 internal sealed class PinkieEncounter : IDisposable
 {
     private readonly Level _level;
@@ -25,8 +26,10 @@ internal sealed class PinkieEncounter : IDisposable
     private readonly BossHealthBarRenderer? _healthBar;
     private SoundEffectInstance? _victory;
 
+    /// <summary>Gets the victory portal after the boss is defeated.</summary>
     public LevelTransition? ExitPortal { get; private set; }
 
+    /// <summary>Initializes a new <see cref="PinkieEncounter"/> instance.</summary>
     public PinkieEncounter(Level level, Pinkie? boss, AudioSystem audio, ProjectileManager projectiles, SpriteAssets sprites)
     {
         _level = level;
@@ -54,6 +57,9 @@ internal sealed class PinkieEncounter : IDisposable
         _animator.Play("Idle");
     }
 
+    /// <summary>Advances arena platforms at the rate set by Pinkie's current phase.</summary>
+    /// <param name="time">The elapsed game time before any arena speed adjustment.</param>
+    /// <param name="player">The player, whose support is cleared if a spawned platform is removed.</param>
     public void UpdatePlatforms(GameTime time, Player player)
     {
         GameTime platformTime = _boss is { IsEnraged: false }
@@ -63,6 +69,7 @@ internal sealed class PinkieEncounter : IDisposable
         _level.UpdateMovingPlatforms(platformTime);
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public void Update(GameTime time, Player player, Rectangle levelBounds)
     {
         if (_boss is not { } boss)
@@ -110,6 +117,7 @@ internal sealed class PinkieEncounter : IDisposable
         _level.LevelTransitions.Add(ExitPortal);
     }
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset(Player player)
     {
         ClearVictory();
@@ -136,6 +144,7 @@ internal sealed class PinkieEncounter : IDisposable
         ExitPortal = null;
     }
 
+    /// <summary>Draws Pinkie and the falling spike hazards.</summary>
     public void DrawBoss(SpriteBatch batch, Color hitFlashTint)
     {
         if (_boss is not { } boss || (boss.IsDead && !boss.Health.IsFlashing))
@@ -151,6 +160,7 @@ internal sealed class PinkieEncounter : IDisposable
         batch.Draw(frame, feet, null, tint, 0f, anchor, boss.Hitbox.Height / 144f, SpriteEffects.None, 0f);
     }
 
+    /// <summary>Draws the victory portal when available.</summary>
     public void DrawPortal(SpriteBatch batch, Texture2D circle, Texture2D glow, float pulse)
     {
         if (ExitPortal is not { } exit)
@@ -163,6 +173,7 @@ internal sealed class PinkieEncounter : IDisposable
         batch.Draw(glow, portal, Color.Violet * (0.6f + 0.35f * pulse));
     }
 
+    /// <summary>Draws the current boss health display.</summary>
     public void DrawHud(SpriteBatch batch, Texture2D pixel, int viewportWidth, float elapsed)
     {
         if (_boss is { } boss)
@@ -187,6 +198,7 @@ internal sealed class PinkieEncounter : IDisposable
         return new PlatformSpawner(factory, level, PlatformSpawnPatternLoader.Load(path));
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         ClearVictory();

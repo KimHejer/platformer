@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Platformer.Game.Combat.Projectiles;
 
+/// <summary>Simulates the hunter's shell and deterministic pellet spread.</summary>
 public sealed class HunterShot
 {
     private const float Speed = 1950f;
@@ -17,6 +18,7 @@ public sealed class HunterShot
     private readonly bool[] _spentPellets;
     private float _age;
 
+    /// <summary>Initializes a new <see cref="HunterShot"/> instance.</summary>
     public HunterShot(Vector2 muzzle, Vector2 direction, Vector2? topPelletTarget = null)
     {
         _muzzle = muzzle;
@@ -35,8 +37,10 @@ public sealed class HunterShot
         _spentPellets = new bool[_pelletVelocities.Length];
     }
 
+    /// <summary>Gets whether the object is currently active.</summary>
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>Advances the shell or pellets and reports any lethal contacts.</summary>
     public (bool Player, bool Bear) Update(float seconds, Rectangle player, Rectangle? bear)
     {
         float previous = _age;
@@ -73,6 +77,7 @@ public sealed class HunterShot
         return (hitPlayer, hitBear);
     }
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public void Draw(SpriteBatch batch, Texture2D pixel, Texture2D circle)
     {
         if (_age < SplitTime)

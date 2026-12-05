@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.World.Platforms.Movement;
 
+/// <summary>Moves a platform along a sequence of waypoints.</summary>
 public sealed class PathMovement : IPlatformMovement
 {
     private readonly Vector2[] _points;
@@ -13,6 +14,7 @@ public sealed class PathMovement : IPlatformMovement
     private Vector2 _position;
     private bool _finished;
 
+    /// <summary>Initializes a new <see cref="PathMovement"/> instance.</summary>
     public PathMovement(
         IReadOnlyList<Vector2> points,
         float speed,
@@ -43,6 +45,7 @@ public sealed class PathMovement : IPlatformMovement
         _position = _points[0];
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public Vector2 Update(Vector2 currentPosition, GameTime gameTime)
     {
         if (_finished)
@@ -100,6 +103,7 @@ public sealed class PathMovement : IPlatformMovement
         }
     }
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _targetIndex = 1;

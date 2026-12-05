@@ -4,8 +4,10 @@ using Platformer.Game.Hazards;
 
 namespace Platformer.Game.World.Tiled;
 
+/// <summary>Builds level collision geometry from Tiled layers.</summary>
 public static class TiledCollisionBuilder
 {
+    /// <summary>Builds runtime objects from Tiled data and adds them to the level.</summary>
     public static void AddToLevel(
         TiledMapData map,
         Level level)

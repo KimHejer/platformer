@@ -4,6 +4,9 @@ using Platformer.Game.Entities;
 
 namespace Platformer.Game.Graphics;
 
+/// <summary>Draws boss health and animates the recent-damage trail.</summary>
+/// <param name="nameTexture">The boss name artwork.</param>
+/// <param name="frameTexture">The health bar frame artwork.</param>
 internal sealed class BossHealthBarRenderer(Texture2D nameTexture, Texture2D frameTexture)
 {
     private float _fill = 1f;
@@ -11,12 +14,14 @@ internal sealed class BossHealthBarRenderer(Texture2D nameTexture, Texture2D fra
     private float _hold;
     private float _target = 1f;
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _fill = _trail = _target = 1f;
         _hold = 0f;
     }
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public void Draw(SpriteBatch batch, Texture2D pixel, int viewportWidth, Health health, bool enraged, float elapsed)
     {
         float ratio = health.Current / (float)health.Max;

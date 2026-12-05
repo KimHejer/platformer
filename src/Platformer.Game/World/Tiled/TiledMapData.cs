@@ -5,8 +5,18 @@ using System.Xml.Linq;
 
 namespace Platformer.Game.World.Tiled;
 
+/// <summary>Loads finite orthogonal Tiled maps and their tileset metadata.</summary>
 public sealed class TiledMapData
 {
+    /// <summary>Describes a Tiled image atlas and its global tile ID range.</summary>
+    /// <param name="FirstGid">The first global tile ID.</param>
+    /// <param name="TileCount">The number of tiles in the atlas.</param>
+    /// <param name="Columns">The number of columns in the atlas.</param>
+    /// <param name="TileWidth">The tile width in pixels.</param>
+    /// <param name="TileHeight">The tile height in pixels.</param>
+    /// <param name="Margin">The outer atlas margin in pixels.</param>
+    /// <param name="Spacing">The gap between adjacent tiles in pixels.</param>
+    /// <param name="ImagePath">The resolved path to the atlas image.</param>
     public sealed record Tileset(
         uint FirstGid,
         uint TileCount,
@@ -18,39 +28,63 @@ public sealed class TiledMapData
         string ImagePath
     );
 
+    /// <summary>Stores tile IDs and rendering or collision options for a map layer.</summary>
     public sealed class TileLayer
     {
+        /// <summary>Gets the authoring or display name.</summary>
         public required string Name { get; init; }
+        /// <summary>Gets the row-major tile IDs, including transformation flags.</summary>
         public required uint[] Tiles { get; init; }
+        /// <summary>Gets the layer width in tiles.</summary>
         public required int Width { get; init; }
+        /// <summary>Gets the layer height in tiles.</summary>
         public required int Height { get; init; }
+        /// <summary>Gets the optional lifetime of timed platforms in this layer.</summary>
         public float? PlatformLifetime { get; init; }
+        /// <summary>Gets whether this layer supplies collision geometry.</summary>
         public required bool Collision { get; init; }
+        /// <summary>Gets whether this layer draws in the foreground pass.</summary>
         public required bool Foreground { get; init; }
+        /// <summary>Gets whether the map marks the layer visible.</summary>
         public required bool Visible { get; init; }
+        /// <summary>Gets the layer opacity from zero to one.</summary>
         public required float Opacity { get; init; }
+        /// <summary>Gets the camera-relative motion factors for this layer.</summary>
         public Vector2 Parallax { get; init; } = Vector2.One;
     }
 
+    /// <summary>Stores a Tiled object's geometry, type, and custom properties.</summary>
     public sealed class MapObject
     {
+        /// <summary>Gets the identifier used to reference the entry.</summary>
         public required int Id { get; init; }
+        /// <summary>Gets the name of the object's layer.</summary>
         public required string LayerName { get; init; }
+        /// <summary>Gets the authoring or display name.</summary>
         public required string Name { get; init; }
+        /// <summary>Gets the configured object kind.</summary>
         public required string Type { get; init; }
 
+        /// <summary>Gets the horizontal coordinate in pixels.</summary>
         public required float X { get; init; }
+        /// <summary>Gets the vertical coordinate in pixels.</summary>
         public required float Y { get; init; }
+        /// <summary>Gets the width of the object.</summary>
         public required float Width { get; init; }
+        /// <summary>Gets the height of the object.</summary>
         public required float Height { get; init; }
 
+        /// <summary>Gets the raw global tile ID for a tile object.</summary>
         public uint Gid { get; init; }
 
+        /// <summary>Gets the custom properties authored on the object.</summary>
         public Dictionary<string, string> Properties { get; init; } = new();
 
+        /// <summary>Gets the polyline points relative to the object's origin.</summary>
         public List<Microsoft.Xna.Framework.Vector2> Polyline { get; init; } 
             = new();
 
+        /// <summary>Gets the string property value or the supplied fallback.</summary>
         public string GetString(string name, string fallback = "")
         {
             return Properties.TryGetValue(name, out string? value)
@@ -58,6 +92,7 @@ public sealed class TiledMapData
                 : fallback;
         }
 
+        /// <summary>Parses a numeric property using invariant culture or returns the fallback.</summary>
         public float GetFloat(string name, float fallback = 0f)
         {
             return Properties.TryGetValue(name, out string? value)
@@ -65,23 +100,36 @@ public sealed class TiledMapData
                 : fallback;
         }
     }
+    /// <summary>Gets the map width in tiles.</summary>
     public int Width { get; private init; }
+    /// <summary>Gets the map height in tiles.</summary>
     public int Height { get; private init; }
+    /// <summary>Gets the tile width in pixels.</summary>
     public int TileWidth { get; private init; }
+    /// <summary>Gets the tile height in pixels.</summary>
     public int TileHeight { get; private init; }
 
+    /// <summary>Gets the atlas references used by the map.</summary>
     public List<Tileset> Tilesets { get; } = new();
+    /// <summary>Gets the tile layers in authoring order.</summary>
     public List<TileLayer> Layers { get; } = new();
+    /// <summary>Gets the authored objects for the level or map.</summary>
     public List<MapObject> Objects { get; } = new();
 
+    /// <summary>Gets the collision categories keyed by global tile ID.</summary>
     public Dictionary<uint, string> CollisionTypes { get; } = new();
+    /// <summary>Gets the spike directions keyed by global tile ID.</summary>
     public Dictionary<uint, string> SpikeDirections { get; } = new();
 
+    /// <summary>Gets the gameplay object categories keyed by global tile ID.</summary>
     public Dictionary<uint, string> ObjectTypes { get; } = new();
+    /// <summary>Gets level destinations keyed by transition tile ID.</summary>
     public Dictionary<uint, string> ObjectTargets { get; } = new();
 
+    /// <summary>Masks out tile transformation flags from the global tile ID.</summary>
     public const uint GidMask = 0x0FFFFFFFu;
 
+    /// <summary>Reads and validates the configured data.</summary>
     public static TiledMapData Load(string path)
     {
         XElement map = XDocument.Load(path).Root
@@ -367,6 +415,7 @@ public sealed class TiledMapData
         return result;
     }
 
+    /// <summary>Finds the atlas that owns the global tile ID.</summary>
     public Tileset GetTileset(uint gid)
     {
         return Tilesets

@@ -3,6 +3,7 @@ using Platformer.Game.Entities;
 
 namespace Platformer.Game.World.Platforms.Spawning;
 
+/// <summary>Spawns and retires platforms according to a timed pattern.</summary>
 public sealed class PlatformSpawner
 {
     private readonly PlatformFactory _factory;
@@ -15,8 +16,10 @@ public sealed class PlatformSpawner
     private int _nextEvent;
     private bool _finished;
 
+    /// <summary>Gets or sets the velocity multiplier for newly spawned platforms.</summary>
     public float SpeedMultiplier { get; set; } = 1f;
 
+    /// <summary>Initializes a new <see cref="PlatformSpawner"/> instance.</summary>
     public PlatformSpawner(
         PlatformFactory factory,
         Level level,
@@ -43,6 +46,7 @@ public sealed class PlatformSpawner
             .ToList();
     }
 
+    /// <summary>Advances the pattern, creates due platforms, and retires off-map spawns.</summary>
     public void Update(GameTime gameTime, Player player)
     {
         if (_finished)
@@ -129,8 +133,10 @@ public sealed class PlatformSpawner
         }
     }
 
+    /// <summary>Stops the active movement or spawning process.</summary>
     public void Stop() => _finished = true;
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset(Player player)
     {
         foreach (PlatformInstance instance in _spawned)

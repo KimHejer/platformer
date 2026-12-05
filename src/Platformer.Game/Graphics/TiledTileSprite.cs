@@ -4,6 +4,10 @@ using Platformer.Game.World.Tiled;
 
 namespace Platformer.Game.Graphics;
 
+/// <summary>Describes the atlas region and flip flags for a Tiled tile.</summary>
+/// <param name="FirstGid">The first global ID of the atlas.</param>
+/// <param name="Source">The tile region in the atlas.</param>
+/// <param name="Effects">The sprite flip flags.</param>
 internal readonly record struct TiledTileSprite(uint FirstGid, Rectangle Source, SpriteEffects Effects)
 {
     public static TiledTileSprite Resolve(TiledMapData map, uint rawGid)

@@ -8,6 +8,7 @@ using Platformer.Game.World.Platforms.Movement;
 
 namespace Platformer.Game.World.Tiled;
 
+/// <summary>Builds gameplay objects and moving platforms from Tiled data.</summary>
 public static class TiledGameplayBuilder
 {
     private static readonly Point[] CheckpointNeighbors =
@@ -15,6 +16,7 @@ public static class TiledGameplayBuilder
         new(-1, 0), new(1, 0), new(0, -1), new(0, 1)
     };
 
+    /// <summary>Builds runtime objects from Tiled data and adds them to the level.</summary>
     public static void AddToLevel(
         TiledMapData map,
         Level level,

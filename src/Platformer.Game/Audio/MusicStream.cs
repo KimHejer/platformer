@@ -4,6 +4,7 @@ using NVorbis;
 
 namespace Platformer.Game.Audio;
 
+/// <summary>Streams Vorbis audio through queued MonoGame buffers.</summary>
 internal sealed class MusicStream : IDisposable
 {
     private const int QueuedBuffers = 3;
@@ -15,6 +16,7 @@ internal sealed class MusicStream : IDisposable
     private readonly bool _loop;
     private bool _finished;
 
+    /// <summary>Initializes a new <see cref="MusicStream"/> instance.</summary>
     public MusicStream(string path, bool loop)
     {
         _reader = new VorbisReader(path);
@@ -35,16 +37,20 @@ internal sealed class MusicStream : IDisposable
         }
     }
 
+    /// <summary>Sets playback volume.</summary>
     public void SetVolume(float value) => _voice.Volume = value;
 
+    /// <summary>Sets playback pitch.</summary>
     public void SetPitch(float value) => _voice.Pitch = value;
 
+    /// <summary>Starts or selects playback.</summary>
     public void Play()
     {
         if (QueueBuffers())
             _voice.Play();
     }
 
+    /// <summary>Refills streaming buffers and reports whether any audio remains queued.</summary>
     public bool QueueBuffers()
     {
         while (!_finished && _voice.PendingBufferCount < QueuedBuffers)
@@ -89,6 +95,7 @@ internal sealed class MusicStream : IDisposable
         return count;
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         _voice.Stop();

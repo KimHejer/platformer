@@ -3,12 +3,14 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Platformer.Game.Graphics;
 
+/// <summary>Renders in-world health bars for actors.</summary>
 public static class HealthBarRenderer
 {
     private const int BarWidth = 40;
     private const int BarHeight = 5;
     private const int VerticalOffset = 12;
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public static void Draw(
         SpriteBatch spriteBatch,
         Texture2D pixel,

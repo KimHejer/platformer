@@ -3,24 +3,32 @@ using Platformer.Game.Physics;
 
 namespace Platformer.Game.Entities.Enemies;
 
+/// <summary>Represents the bear pursuer that ignores terrain during the chase.</summary>
 public sealed class MamaBear
 {
     private const float MinimumJumpHeight = 16f;
     private const int SpawnClearance = 36;
     private float _verticalSpeed;
 
+    /// <summary>Gets the width of the object.</summary>
     public int Width => 124;
+    /// <summary>Gets the height of the object.</summary>
     public int Height => 78;
+    /// <summary>Gets the object position in world pixels.</summary>
     public Vector2 Position { get; private set; }
+    /// <summary>Gets whether the sprite faces right.</summary>
     public bool FacingRight { get; private set; } = true;
+    /// <summary>Gets the current rectangular hitbox in world space.</summary>
     public Rectangle Hitbox => new((int)Position.X, (int)Position.Y, Width, Height);
 
+    /// <summary>Initializes a new <see cref="MamaBear"/> instance.</summary>
     public MamaBear(float viewLeft, Player player)
     {
         float spawnX = Math.Min(viewLeft, player.Position.X - Width - SpawnClearance);
         Position = new Vector2(spawnX, player.Center.Y - Height / 2f);
     }
 
+    /// <summary>Advances pursuit using the camera floor and kills the player on contact.</summary>
     public void Chase(GameTime gameTime, Player player, float viewBottom)
     {
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;

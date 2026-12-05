@@ -4,6 +4,7 @@ using Platformer.Game.Hazards;
 
 namespace Platformer.Game.Combat.Projectiles;
 
+/// <summary>Represents a shaped attack whose damage scales with hitbox overlap.</summary>
 public sealed class Wave : Projectile
 {
     private const int Span = 56;
@@ -18,6 +19,7 @@ public sealed class Wave : Projectile
     private float _remainingLifetime;
     private int _peakOverlap;
 
+    /// <summary>Initializes a new <see cref="Wave"/> instance.</summary>
     public Wave(Vector2 center, Vector2 velocity, int damage, float lifetime = 3f)
         : this(center, velocity, damage, lifetime, MathF.Abs(velocity.X) >= MathF.Abs(velocity.Y))
     {
@@ -35,6 +37,7 @@ public sealed class Wave : Projectile
         _shapeArea = _shape.Sum(strip => strip.Width * strip.Height);
     }
 
+    /// <inheritdoc/>
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
@@ -43,6 +46,7 @@ public sealed class Wave : Projectile
             OnCollision();
     }
 
+    /// <summary>Tracks the deepest overlap and returns damage when the hit resolves.</summary>
     public int ResolveHit(Rectangle target, bool blocked)
     {
         int overlapArea = blocked ? 0 : GetOverlapArea(target);
@@ -56,8 +60,10 @@ public sealed class Wave : Projectile
         return (int)MathF.Ceiling(Damage * (_peakOverlap / (float)_shapeArea));
     }
 
+    /// <summary>Tests whether the supplied target overlaps the hazard.</summary>
     public bool Touches(Rectangle target) => GetOverlapArea(target) > 0;
 
+    /// <summary>Tests whether the supplied target overlaps the hazard.</summary>
     public bool Touches(Spike spike)
     {
         Rectangle bounds = Hitbox;
@@ -123,6 +129,7 @@ public sealed class Wave : Projectile
         return (int)MathF.Round(Thickness * MathF.Sqrt(1f - across * across));
     }
 
+    /// <inheritdoc/>
     public override void Draw(SpriteBatch spriteBatch, Texture2D pixel)
     {
         Rectangle bounds = Hitbox;

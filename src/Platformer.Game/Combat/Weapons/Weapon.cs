@@ -4,13 +4,17 @@ using Platformer.Game.Combat.Projectiles;
 
 namespace Platformer.Game.Combat.Weapons;
 
+/// <summary>Defines projectile creation and fire-rate limiting.</summary>
 public abstract class Weapon
 {
+    /// <summary>Gets the maximum number of shots per second.</summary>
     public float FireRate { get; }
+    /// <summary>Gets the damage applied to a target.</summary>
     public int Damage { get; }
 
     private float _cooldown;
 
+    /// <summary>Initializes a new <see cref="Weapon"/> instance.</summary>
     protected Weapon(float fireRate, int damage)
     {
         if (fireRate <= 0f)
@@ -20,6 +24,7 @@ public abstract class Weapon
         Damage = damage;
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public void Update(GameTime gameTime)
     {
         float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -27,11 +32,13 @@ public abstract class Weapon
         _cooldown = MathF.Max(0f, _cooldown - deltaTime);
     }
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _cooldown = 0f;
     }
 
+    /// <summary>Returns a new projectile when firing is allowed.</summary>
     public virtual Projectile? TryFire(Vector2 origin, Vector2 direction)
     {
         if (_cooldown > 0f)
@@ -45,6 +52,7 @@ public abstract class Weapon
         return CreateProjectile(origin, Vector2.Normalize(direction));
     }
 
+    /// <summary>Constructs the projectile used by this weapon.</summary>
     protected abstract Projectile CreateProjectile(
         Vector2 origin,
         Vector2 direction

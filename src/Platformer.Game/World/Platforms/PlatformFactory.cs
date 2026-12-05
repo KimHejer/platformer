@@ -3,17 +3,20 @@ using Microsoft.Xna.Framework;
 namespace Platformer.Game.World.Platforms;
 using Platformer.Game.World.Platforms.Movement;
 
+/// <summary>Gets the factory initialized from the platform catalog.</summary>
 public sealed class PlatformFactory
 {
     private readonly IReadOnlyDictionary<string, PlatformDefinition>
         _definitions;
 
+    /// <summary>Initializes a new <see cref="PlatformFactory"/> instance.</summary>
     public PlatformFactory(
         IReadOnlyDictionary<string, PlatformDefinition> definitions)
     {
         _definitions = definitions;
     }
 
+    /// <summary>Creates a moving platform with the supplied definition and movement.</summary>
     public PlatformInstance Create(
         string definitionId,
         Vector2 position,
@@ -30,6 +33,7 @@ public sealed class PlatformFactory
         return Create(definition, position, velocity);
     }
 
+    /// <summary>Creates a moving platform with the supplied definition and movement.</summary>
     public PlatformInstance Create(
         PlatformDefinition definition,
         Vector2 position,
@@ -57,6 +61,7 @@ public sealed class PlatformFactory
         );
     }
 
+    /// <summary>Creates a moving platform with the supplied definition and movement.</summary>
     public PlatformInstance Create(
         string definitionId,
         Vector2 position,
@@ -73,6 +78,7 @@ public sealed class PlatformFactory
         return Create(definition, position, movement);
     }
 
+    /// <summary>Creates a moving platform with the supplied definition and movement.</summary>
     public PlatformInstance Create(
         PlatformDefinition definition,
         Vector2 position,

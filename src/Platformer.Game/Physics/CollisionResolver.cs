@@ -6,8 +6,10 @@ using Platformer.Game.Entities.Enemies;
 
 namespace Platformer.Game.Physics;
 
+/// <summary>Resolves character motion against platform geometry.</summary>
 public static class CollisionResolver
 {
+    /// <summary>Moves the actor and resolves collisions with the supplied platforms.</summary>
     public static void Move(
         Player player,
         IReadOnlyList<IPlatform> platforms,
@@ -188,6 +190,7 @@ public static class CollisionResolver
         );
     }
 
+    /// <summary>Moves the actor and resolves collisions with the supplied platforms.</summary>
     public static void Move(
         Enemy enemy,
         IReadOnlyList<IPlatform> platforms,

@@ -3,13 +3,16 @@ using Platformer.Game.Hazards;
 
 namespace Platformer.Game.Entities.Enemies;
 
+/// <summary>Represents an enemy that stands in place horizontally and falls under gravity.</summary>
 public class StationaryEnemy : Enemy
 {
+    /// <summary>Gets whether the enemy respawns automatically.</summary>
     public bool RespawnAble { get; }
     private const float RespawnDelay = 0.4f;
 
     private readonly Vector2 _spawnPosition;
     private float _respawnTimer;
+    /// <summary>Initializes a new <see cref="StationaryEnemy"/> instance.</summary>
     public StationaryEnemy(
         Vector2 position,
         int width,
@@ -32,6 +35,7 @@ public class StationaryEnemy : Enemy
         RespawnAble = respawnAble;
     }
 
+    /// <inheritdoc/>
     public override void Update(GameTime gameTime)
     {
         if (!IsDead)
@@ -52,6 +56,7 @@ public class StationaryEnemy : Enemy
         }
     }
 
+    /// <inheritdoc/>
     public override void Reset()
     {
         Position = _spawnPosition;
@@ -61,6 +66,7 @@ public class StationaryEnemy : Enemy
         _respawnTimer = 0f;
     }
 
+    /// <summary>Kills the enemy on spike contact or when it leaves the playable bounds.</summary>
     public void CheckHazards(
         IReadOnlyList<Spike> spikes,
         int levelWidth,

@@ -3,6 +3,7 @@ using Platformer.Game.World.Platforms.Movement;
 
 namespace Platformer.Game.World;
 
+/// <summary>Tracks a moving platform and its displacement between updates.</summary>
 public class FloatingPlatform : SoftPlatform
 {
     private readonly Vector2 _startPosition;
@@ -10,10 +11,14 @@ public class FloatingPlatform : SoftPlatform
     private readonly IPlatformMovement _movement;
     private bool _stopped;
 
+    /// <summary>Gets the object position in world pixels.</summary>
     public Vector2 Position { get; private set; }
+    /// <summary>Gets the precise position used for collision.</summary>
     public Vector2 CollisionPosition => Position + _collisionOffset.ToVector2();
+    /// <summary>Gets the platform displacement since the previous update.</summary>
     public Vector2 Delta { get; private set; }
 
+    /// <summary>Initializes a new <see cref="FloatingPlatform"/> instance.</summary>
     public FloatingPlatform(
         int x,
         int y,
@@ -34,6 +39,7 @@ public class FloatingPlatform : SoftPlatform
     }
 
     // Compatibility constructor for existing JSON levels.
+    /// <summary>Initializes a new <see cref="FloatingPlatform"/> instance.</summary>
     public FloatingPlatform(
         int x,
         int y,
@@ -49,6 +55,7 @@ public class FloatingPlatform : SoftPlatform
     {
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public void Update(GameTime gameTime)
     {
         if (_stopped)
@@ -68,6 +75,7 @@ public class FloatingPlatform : SoftPlatform
         Delta = Position - previousPosition;
     }
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _movement.Reset();
@@ -84,6 +92,7 @@ public class FloatingPlatform : SoftPlatform
         );
     }
 
+    /// <summary>Stops the active movement or spawning process.</summary>
     public void Stop()
     {
         _stopped = true;

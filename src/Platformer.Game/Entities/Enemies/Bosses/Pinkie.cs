@@ -8,13 +8,18 @@ using Platformer.Game.World;
 
 namespace Platformer.Game.Entities.Enemies.Bosses;
 
+/// <summary>Identifies the attack telegraphed by Pinkie's stomp.</summary>
 public enum PinkieStompPhase
 {
+    /// <summary>Launch falling spike rows.</summary>
     Spikes,
+    /// <summary>Launch repeated volleys of waves.</summary>
     WaveBarrage,
+    /// <summary>Launch spikes and waves together.</summary>
     Combined
 }
 
+/// <summary>Controls Pinkie's attack timing, bed position, and rage state.</summary>
 public sealed class Pinkie : Enemy
 {
     private const float WaveCooldown = 1.5f;
@@ -46,13 +51,19 @@ public sealed class Pinkie : Enemy
     private PinkieStompPhase _pendingPhase;
     private bool _rageRoarPlayed;
 
+    /// <summary>Gets whether Pinkie has reached half health or less.</summary>
     public bool IsEnraged => Health.Current <= Health.Max / 2;
+    /// <summary>Occurs when the first spike row of an attack launches.</summary>
     public event Action? SpikeStomped;
+    /// <summary>Occurs once when Pinkie enters rage during an attempt.</summary>
     public event Action? Enraged;
+    /// <summary>Gets the spikes currently falling during the fight.</summary>
     public IReadOnlyList<FallingSpike> FallingSpikes => _fallingSpikes;
+    /// <summary>Gets the current collision bounds of Pinkie's bed.</summary>
     public Rectangle BedBounds => _platform.Bounds;
     private Vector2 WaveOrigin => new(Hitbox.Left, Hitbox.Center.Y);
 
+    /// <summary>Initializes a new <see cref="Pinkie"/> instance.</summary>
     public Pinkie(
         FloatingPlatform platform,
         int width,
@@ -71,6 +82,7 @@ public sealed class Pinkie : Enemy
         SyncPosition();
     }
 
+    /// <inheritdoc/>
     public override void Update(GameTime gameTime)
     {
         // No gravity or independent movement.
@@ -82,6 +94,7 @@ public sealed class Pinkie : Enemy
         }
     }
 
+    /// <summary>Attempts to launch a standard aimed wave when its cooldown allows.</summary>
     public Wave? TryFire(GameTime gameTime, Point target)
     {
         if (IsDead || _stompWindupLeft > 0f || _barrageTimeLeft > 0f)
@@ -100,6 +113,7 @@ public sealed class Pinkie : Enemy
         return CreateWave(origin, Vector2.Normalize(direction), WaveSpeed, WaveDamage);
     }
 
+    /// <summary>Advances the phase timers and reports a newly telegraphed stomp.</summary>
     public PinkieStompPhase? UpdateStomp(GameTime gameTime, Player player, Rectangle arena, ProjectileManager projectiles)
     {
         if (IsDead)
@@ -235,6 +249,7 @@ public sealed class Pinkie : Enemy
         Velocity = Vector2.Zero;
     }
 
+    /// <inheritdoc/>
     public override void Reset()
     {
         Health.Reset();

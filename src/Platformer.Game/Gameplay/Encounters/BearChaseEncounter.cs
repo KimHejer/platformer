@@ -10,6 +10,7 @@ using Platformer.Game.World;
 
 namespace Platformer.Game.Gameplay.Encounters;
 
+/// <summary>Coordinates the bear pursuit, hunter volleys, and chase audio.</summary>
 internal sealed class BearChaseEncounter : IDisposable
 {
     private readonly Level _level;
@@ -24,6 +25,7 @@ internal sealed class BearChaseEncounter : IDisposable
     private SoundEffectInstance? _roar;
     private bool _chaseMusicPlaying;
 
+    /// <summary>Initializes a new <see cref="BearChaseEncounter"/> instance.</summary>
     public BearChaseEncounter(Level level, Player player, Camera2D camera, AudioSystem audio, SpriteAssets sprites)
     {
         _level = level;
@@ -62,6 +64,7 @@ internal sealed class BearChaseEncounter : IDisposable
         }
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public void Update(GameTime time, Point viewport)
     {
         if (_player.IsDead)
@@ -113,6 +116,7 @@ internal sealed class BearChaseEncounter : IDisposable
         }
     }
 
+    /// <summary>Draws the hunters placed in the current level.</summary>
     public void DrawHunter(SpriteBatch batch)
     {
         if (_hunterTexture is not { } texture)
@@ -122,6 +126,7 @@ internal sealed class BearChaseEncounter : IDisposable
             batch.Draw(texture, HunterBounds(texture, feet), Color.White);
     }
 
+    /// <summary>Draws the active pursuing bear.</summary>
     public void DrawBear(SpriteBatch batch)
     {
         if (_bear is not { } bear)
@@ -134,12 +139,14 @@ internal sealed class BearChaseEncounter : IDisposable
         batch.Draw(frame, feet, null, Color.White, 0f, anchor, 1f, facing, 0f);
     }
 
+    /// <summary>Draws the active shell or its pellet spread.</summary>
     public void DrawShot(SpriteBatch batch, Texture2D pixel, Texture2D circle) =>
         _shot?.Draw(batch, pixel, circle);
 
     private static Rectangle HunterBounds(Texture2D texture, Vector2 feet) =>
         new((int)feet.X - texture.Width / 2, (int)feet.Y - texture.Height, texture.Width, texture.Height);
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _bear = null;
@@ -164,6 +171,7 @@ internal sealed class BearChaseEncounter : IDisposable
         _roar = null;
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         foreach (var cub in _cubs)

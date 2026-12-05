@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.World.Platforms.Movement;
 
+/// <summary>Moves a platform back and forth between two endpoints.</summary>
 public sealed class PingPongMovement : IPlatformMovement
 {
     private readonly Vector2 _start;
@@ -11,6 +12,7 @@ public sealed class PingPongMovement : IPlatformMovement
     private float _distance;
     private float _direction = 1f;
 
+    /// <summary>Initializes a new <see cref="PingPongMovement"/> instance.</summary>
     public PingPongMovement(
         Vector2 start,
         Vector2 end,
@@ -28,6 +30,7 @@ public sealed class PingPongMovement : IPlatformMovement
         _speed = speed;
     }
 
+    /// <summary>Advances the object by one simulation step.</summary>
     public Vector2 Update(Vector2 currentPosition, GameTime gameTime)
     {
         float length = Vector2.Distance(_start, _end);
@@ -62,6 +65,7 @@ public sealed class PingPongMovement : IPlatformMovement
         );
     }
 
+    /// <summary>Restores the initial state.</summary>
     public void Reset()
     {
         _distance = 0f;

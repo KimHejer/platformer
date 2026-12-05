@@ -5,8 +5,22 @@ using Platformer.Game.Audio;
 
 namespace Platformer.Game.Settings;
 
-public enum SettingsResult { StayOpen, Resume, Quit }
+/// <summary>Indicates whether the settings menu remains open, resumes play, or exits.</summary>
+public enum SettingsResult
+{
+    /// <summary>Keep the settings menu open.</summary>
+    StayOpen,
+    /// <summary>Close settings and resume play.</summary>
+    Resume,
+    /// <summary>Exit the game after confirmation.</summary>
+    Quit
+}
 
+/// <summary>Draws category pages and manages settings edits and input capture.</summary>
+/// <param name="settings">The committed settings being edited.</param>
+/// <param name="audio">The mixer used for live previews.</param>
+/// <param name="font">The font atlas owned by the menu.</param>
+/// <param name="portrait">The shared Kix sprite.</param>
 public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font, Texture2D portrait) : IDisposable
 {
     private const int Width = 710;
@@ -53,6 +67,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
 
     private int RowCount => _controls ? Actions.Length : AudioLabels.Length;
 
+    /// <summary>Starts a settings draft and records the current mouse state.</summary>
     public void Open(MouseState mouse)
     {
         _previousMouse = mouse.LeftButton;
@@ -70,6 +85,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         };
     }
 
+    /// <summary>Applies the saved master, music, and effect volumes.</summary>
     public void ApplyAudio() => ApplyAudio(settings);
 
     private void ApplyAudio(GameSettings values)
@@ -79,6 +95,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         audio.EffectVolume = values.EffectsVolume;
     }
 
+    /// <summary>Handles one frame of input and reports the requested menu action.</summary>
     public SettingsResult Update(KeyboardState keyboard, KeyboardState previous, MouseState mouse, Point viewport)
     {
         bool Pressed(Keys key) => keyboard.IsKeyDown(key) && previous.IsKeyUp(key);
@@ -279,6 +296,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         _notice = settings.Save() ? "Settings saved." : "Applied for this session.";
     }
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public void Draw(SpriteBatch batch, Texture2D pixel, Point viewport)
     {
         batch.Begin();
@@ -396,5 +414,6 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             Matrix.CreateTranslation((viewport.X - Width * scale) / 2f, (viewport.Y - Height * scale) / 2f, 0f);
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose() => font.Dispose();
 }

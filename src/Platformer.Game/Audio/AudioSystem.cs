@@ -2,6 +2,8 @@ using Microsoft.Xna.Framework.Audio;
 
 namespace Platformer.Game.Audio;
 
+/// <summary>Mixes streamed background music and cached WAV effects.</summary>
+/// <param name="audioDirectory">The directory containing the Music and Effects asset folders.</param>
 public sealed class AudioSystem(string audioDirectory) : IDisposable
 {
     private readonly Dictionary<string, SoundEffect> _effects = new(StringComparer.Ordinal);
@@ -13,6 +15,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
     private float _effectVolume = 0.01f;
     private float _effectSpeed = 1f;
 
+    /// <summary>Gets or sets the overall volume gain from zero to one.</summary>
     public float MasterVolume
     {
         get => _masterVolume;
@@ -24,6 +27,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Gets or sets the background music gain from zero to one.</summary>
     public float MusicVolume
     {
         get => _musicVolume;
@@ -34,6 +38,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Gets or sets the music rate, clamped to 0.5–2 times normal.</summary>
     public float MusicSpeed
     {
         get => _musicSpeed;
@@ -44,6 +49,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Gets or sets the sound-effect gain from zero to one.</summary>
     public float EffectVolume
     {
         get => _effectVolume;
@@ -54,6 +60,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Gets or sets the effect rate, clamped to 0.5–2 times normal.</summary>
     public float EffectSpeed
     {
         get => _effectSpeed;
@@ -66,6 +73,9 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
     }
 
     // Passing no track stops the music, as on levels without a music entry.
+    /// <summary>Replaces the current background track, or stops it when no track is supplied.</summary>
+    /// <param name="track">The OGG asset name without its extension, or null to stop music.</param>
+    /// <param name="loop">Whether the track repeats after reaching its end.</param>
     public void PlayMusic(string? track, bool loop = true)
     {
         StopMusic();
@@ -86,12 +96,19 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Stops and releases the current background track.</summary>
     public void StopMusic()
     {
         _music?.Dispose();
         _music = null;
     }
 
+    /// <summary>Plays a sound effect and returns its live playback instance.</summary>
+    /// <param name="name">The WAV asset name without its extension.</param>
+    /// <param name="loop">Whether the effect repeats until stopped.</param>
+    /// <param name="replaceExisting">Whether active effects should stop before this one starts.</param>
+    /// <param name="gain">The multiplier applied to this effect's volume before master gain.</param>
+    /// <returns>The mixer-owned instance, which the mixer disposes when playback stops.</returns>
     public SoundEffectInstance PlayEffect(string name, bool loop = false, bool replaceExisting = true, float gain = 1f)
     {
         if (replaceExisting)
@@ -121,6 +138,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Stops and releases all active effects.</summary>
     public void StopEffect()
     {
         foreach (var (effect, _) in _playingEffects)
@@ -137,6 +155,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
             effect.Volume = EffectPlaybackVolume(gain);
     }
 
+    /// <summary>Refills music buffers and frees finished sound effect instances.</summary>
     public void Update()
     {
         if (_music is not null && !_music.QueueBuffers())
@@ -153,6 +172,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         }
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         StopMusic();

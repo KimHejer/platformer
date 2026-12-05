@@ -23,6 +23,7 @@ using Platformer.Game.Entities.Enemies.Bosses;
 
 namespace Platformer.Game;
 
+/// <summary>Hosts the MonoGame lifecycle and coordinates gameplay, input, and rendering.</summary>
 public class Game1 : Microsoft.Xna.Framework.Game
 {
     // Graphics
@@ -68,6 +69,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SettingsMenu _settingsMenu = null!;
     private bool _settingsOpen;
 
+    /// <summary>Initializes a new <see cref="Game1"/> instance.</summary>
     public Game1()
     {
         _graphics = new GraphicsDeviceManager(this);
@@ -79,6 +81,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         IsMouseVisible = true;
     }
 
+    /// <inheritdoc/>
     protected override void Initialize()
     {
         _level = LevelLoader.Load(
@@ -113,6 +116,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         base.Initialize();
     }
 
+    /// <inheritdoc/>
     protected override void LoadContent()
     {
         _spriteBatch = new SpriteBatch(GraphicsDevice);
@@ -149,6 +153,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _audio.PlayMusic(_level.Music);
     }
 
+    /// <inheritdoc/>
     protected override void Update(GameTime gameTime)
     {
         _audio.Update();
@@ -444,6 +449,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     private static readonly int[] ShootRecoilOffset = { 0, 0, 0, 0, 2, 3, 4, 5, 6, 7, 6, 0 };
 
+    /// <inheritdoc/>
     protected override void Draw(GameTime gameTime)
     {
         GraphicsDevice.Clear(Color.CornflowerBlue);
@@ -927,6 +933,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
     }
 
+    /// <inheritdoc/>
     protected override void UnloadContent()
     {
         _bossEncounter?.Dispose();

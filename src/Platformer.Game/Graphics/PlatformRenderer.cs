@@ -22,6 +22,7 @@ public sealed class PlatformRenderer : IDisposable
     private readonly IReadOnlyDictionary<uint, Texture2D>?
         _tilesetTextures;
 
+    /// <summary>Initializes a new <see cref="PlatformRenderer"/> instance.</summary>
     public PlatformRenderer(
         GraphicsDevice graphicsDevice,
         string contentDirectory,
@@ -34,6 +35,7 @@ public sealed class PlatformRenderer : IDisposable
         _tilesetTextures = tilesetTextures;
     }
 
+    /// <summary>Draws the object using the supplied sprite batch.</summary>
     public void Draw(
         SpriteBatch batch,
         IEnumerable<PlatformInstance> instances)
@@ -135,6 +137,7 @@ public sealed class PlatformRenderer : IDisposable
         );
     }
 
+    /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
     {
         foreach (Texture2D texture in _spriteTextures.Values)
