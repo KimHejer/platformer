@@ -50,6 +50,7 @@ public sealed class Pinkie : Enemy
     public event Action? SpikeStomped;
     public event Action? Enraged;
     public IReadOnlyList<FallingSpike> FallingSpikes => _fallingSpikes;
+    public Rectangle BedBounds => _platform.Bounds;
     private Vector2 WaveOrigin => new(Hitbox.Left, Hitbox.Center.Y);
 
     public Pinkie(

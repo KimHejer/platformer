@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Platformer.Game.Audio;
+using Platformer.Game.Settings;
 
 using Platformer.Game.Entities;
 using Platformer.Game.World;
@@ -30,8 +31,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Texture2D _pixel = null!;
     private Texture2D _spikeTexture = null!;
     private Texture2D _pinkieClawTexture = null!;
-    private Texture2D _pinkieHealthFrame = null!;
     private Texture2D _pinkieName = null!;
+    private Texture2D _pinkieHealthFrame = null!;
     private float _pinkieHealthFill = 1f;
     private float _pinkieDamageTrail = 1f;
     private float _pinkieDamageHold;
@@ -48,6 +49,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private PlatformRenderer? _platformRenderer;
     private PlatformSpawner? _bossPlatformSpawner;
     private bool _arenaPlatformsFrozen;
+    private LevelTransition? _bossExit;
+    private SoundEffectInstance? _victoryTrack;
     private readonly AudioSystem _audio = new(Path.Combine(AppContext.BaseDirectory, "Content", "Audio"));
 
     // Player
@@ -76,12 +79,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     // Input
     private KeyboardState _previousKeyboard;
+    private readonly GameSettings _settings = GameSettings.Load();
+    private SettingsMenu _settingsMenu = null!;
+    private bool _settingsOpen;
 
     public Game1()
     {
         _graphics = new GraphicsDeviceManager(this);
         _graphics.PreferredBackBufferWidth = 2400;
         _graphics.PreferredBackBufferHeight = 1200;
+        Window.AllowUserResizing = true;
 
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
@@ -139,14 +146,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _pinkieClawTexture = Texture2D.FromStream(GraphicsDevice, stream);
         }
         using (var stream = TitleContainer.OpenStream(Path.Combine(
-            "Content", "Sprites", "Pinkie", "health_frame.png")))
-        {
-            _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
-        }
-        using (var stream = TitleContainer.OpenStream(Path.Combine(
             "Content", "Sprites", "Pinkie", "boss_name.png")))
         {
             _pinkieName = Texture2D.FromStream(GraphicsDevice, stream);
+        }
+        using (var stream = TitleContainer.OpenStream(Path.Combine(
+            "Content", "Sprites", "Pinkie", "health_frame.png")))
+        {
+            _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
         }
 
         _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
@@ -162,6 +169,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _kixAnimator.AddAnimation("Death", LoadFrames("Kix", "Death", "death"));
 
         _kixAnimator.Play("Idle");
+        using (var stream = TitleContainer.OpenStream(Path.Combine("Content", "Sprites", "UI", "settings-font.png")))
+        {
+            var font = Texture2D.FromStream(GraphicsDevice, stream, DefaultColorProcessors.PremultiplyAlpha);
+            _settingsMenu = new SettingsMenu(_settings, _audio, font, _kixAnimator.CurrentFrame);
+            _settingsMenu.ApplyAudio();
+        }
         InitializeEnemies();
         InitializePlatformSpawner();
         LoadWorldRenderers();
@@ -172,17 +185,36 @@ public class Game1 : Microsoft.Xna.Framework.Game
     {
         _audio.Update();
         KeyboardState keyboard = Keyboard.GetState();
+        KeyboardState previous = _previousKeyboard;
+        _previousKeyboard = keyboard;
+        Point viewport = GraphicsDevice.Viewport.Bounds.Size;
+        if (_camera.Resize(viewport.X, viewport.Y))
+            _camera.Update(_player.Center, _level.CameraBounds.X, _level.CameraBounds.Y);
 
-        if (keyboard.IsKeyDown(Keys.Escape)) 
+        if (_settingsOpen)
         {
-            Exit();
+            SettingsResult result = _settingsMenu.Update(keyboard, previous, Mouse.GetState(), viewport);
+            if (result != SettingsResult.StayOpen)
+            {
+                _settingsMenu.ApplyAudio();
+                _settingsOpen = false;
+                if (result == SettingsResult.Quit)
+                    Exit();
+            }
             return;
         }
 
-        bool rPressed = keyboard.IsKeyDown(Keys.R) && !_previousKeyboard.IsKeyDown(Keys.R);
+        Keys menuKey = _settings.KeyFor(GameAction.Settings);
+        if ((keyboard.IsKeyDown(Keys.Escape) && previous.IsKeyUp(Keys.Escape)) ||
+            (keyboard.IsKeyDown(menuKey) && previous.IsKeyUp(menuKey)))
+        {
+            _settingsMenu.Open(Mouse.GetState());
+            _settingsOpen = true;
+            return;
+        }
 
-        _previousKeyboard = keyboard;
-
+        Keys resetKey = _settings.KeyFor(GameAction.Reset);
+        bool rPressed = keyboard.IsKeyDown(resetKey) && previous.IsKeyUp(resetKey);
         if (rPressed)
         {
             Respawn();
@@ -220,7 +252,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _level.UpdateMovingPlatforms(platformTime);
             
         bool wasGrounded = _player.IsGrounded;
-        _player.Update(gameTime, keyboard);
+        _player.Update(gameTime, keyboard, _settings);
 
         CollisionResolver.Move(_player, _level.Platforms, deltaTime);
 
@@ -267,7 +299,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             }
         }
 
-        bool shooting = keyboard.IsKeyDown(Keys.Space);
+        bool shooting = keyboard.IsKeyDown(_settings.KeyFor(GameAction.Shoot));
 
         if (_player.Velocity.X > 0f)
             _facingRight = true;
@@ -334,6 +366,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
                     _level.StopMovingPlatforms();
                     _bossPlatformSpawner?.Stop();
                     _arenaPlatformsFrozen = true;
+                    CompletePinkieFight(pinkie);
                 }
 
                 pinkie.Update(gameTime);
@@ -596,7 +629,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         foreach (LevelTransition transition in _level.LevelTransitions)
         {
-            if (_level.TiledTransitions.Contains(transition))
+            if (transition == _bossExit || _level.TiledTransitions.Contains(transition))
                 continue;
 
             _spriteBatch.Draw(
@@ -813,6 +846,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         _tiledRenderer?.DrawCheckpointGlow(_spriteBatch, tileGlow);
+        if (_bossExit is { } bossExit)
+        {
+            Rectangle portal = bossExit.Bounds;
+            _spriteBatch.Draw(_checkpointTexture, portal, Color.MediumPurple);
+            portal.Inflate(-6, -7);
+            _spriteBatch.Draw(_checkpointTexture, portal, new Color(40, 24, 70));
+            _spriteBatch.Draw(_checkpointGlowTexture, portal, Color.Violet * (0.6f + 0.35f * pulse));
+        }
         _hunterShot?.Draw(_spriteBatch, _pixel, _checkpointTexture);
 
         _spriteBatch.End();
@@ -820,6 +861,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         Pinkie? boss = _level.Enemies.OfType<Pinkie>().FirstOrDefault();
         if (boss is not null)
             DrawPinkieHealth(boss, (float)gameTime.ElapsedGameTime.TotalSeconds);
+
+        if (_settingsOpen)
+            _settingsMenu.Draw(_spriteBatch, _pixel, viewportSize);
 
         base.Draw(gameTime);
     }
@@ -846,15 +890,18 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
 
         int viewportWidth = GraphicsDevice.Viewport.Width;
-        int frameWidth = Math.Min(540, viewportWidth / 2);
-        int frameHeight = (int)MathF.Round(frameWidth * _pinkieHealthFrame.Height / (float)_pinkieHealthFrame.Width);
         const int nameScale = 3;
-        const int nameTop = 12;
+        const int nameplateTop = 32;
+        const int nameplatePadding = 5;
         int nameWidth = _pinkieName.Width * nameScale;
         int nameHeight = _pinkieName.Height * nameScale;
-        Rectangle name = new((viewportWidth - nameWidth) / 2, nameTop, nameWidth, nameHeight);
-        Rectangle frame = new((viewportWidth - frameWidth) / 2, name.Bottom + 4, frameWidth, frameHeight);
-        // Cover the frame's transparent opening, including its chamfered corners.
+        Rectangle name = new((viewportWidth - nameWidth) / 2, nameplateTop + nameplatePadding, nameWidth, nameHeight);
+        Rectangle nameplate = name;
+        nameplate.Inflate(10, nameplatePadding);
+
+        int frameWidth = Math.Min(456, viewportWidth / 2);
+        int frameHeight = (int)MathF.Round(frameWidth * _pinkieHealthFrame.Height / (float)_pinkieHealthFrame.Width);
+        Rectangle frame = new((viewportWidth - frameWidth) / 2, nameplate.Bottom + 8, frameWidth, frameHeight);
         int left = frame.X + frame.Width * 71 / 640;
         int top = frame.Y + frame.Height * 34 / 96;
         int right = frame.X + (int)MathF.Ceiling(frame.Width * 568 / 640f);
@@ -864,8 +911,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
         int trailWidth = (int)MathF.Round(track.Width * _pinkieDamageTrail);
 
         _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        _spriteBatch.Draw(_pixel, nameplate, new Color(112, 67, 89));
+        nameplate.Inflate(-2, -2);
+        _spriteBatch.Draw(_pixel, nameplate, new Color(24, 17, 30));
         _spriteBatch.Draw(_pinkieName, name, Color.White);
-        _spriteBatch.Draw(_pixel, track, new Color(20, 24, 47));
+        _spriteBatch.Draw(_pixel, track, new Color(57, 34, 48));
         if (trailWidth > healthWidth)
         {
             Rectangle damage = new(track.X + healthWidth, track.Y, trailWidth - healthWidth, track.Height);
@@ -877,7 +927,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         if (healthWidth > 0)
         {
             Rectangle fill = new(track.X, track.Y, healthWidth, track.Height);
-            Color color = boss.Health.Current <= boss.Health.Max / 2
+            Color color = boss.IsEnraged
                 ? new Color(216, 52, 46)
                 : new Color(174, 39, 67);
             _spriteBatch.Draw(_pixel, fill, color);
@@ -895,11 +945,40 @@ public class Game1 : Microsoft.Xna.Framework.Game
     }
 
 
+    private void CompletePinkieFight(Pinkie pinkie)
+    {
+        _projectileManager.Clear();
+        _audio.StopMusic();
+        _victoryTrack = _audio.PlayEffect("victory", replaceExisting: false);
+
+        const int portalWidth = 64;
+        const int portalHeight = 96;
+        Rectangle bed = pinkie.BedBounds;
+        _bossExit = new LevelTransition(
+            new Rectangle(bed.Center.X - portalWidth / 2, bed.Top - portalHeight, portalWidth, portalHeight),
+            targetLevel: null);
+        _level.LevelTransitions.Add(_bossExit);
+    }
+
+    private void ClearBossVictory()
+    {
+        if (_victoryTrack is { IsDisposed: false } track)
+            track.Stop();
+        _victoryTrack = null;
+
+        if (_bossExit is { } exit)
+            _level.LevelTransitions.Remove(exit);
+        _bossExit = null;
+    }
+
     private void Respawn()
     {
         _mamaBear = null;
         _hunterShot = null;
         ResetChaseMusic();
+        ClearBossVictory();
+        if (_level.Enemies.OfType<Pinkie>().Any())
+            _audio.PlayMusic(_level.Music);
         _checkpointManager.Respawn(_player);
 
         foreach (IPlatform platform in _level.Platforms)
@@ -1049,6 +1128,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             filename
         );
 
+        ClearBossVictory();
         _level = LevelLoader.Load(path);
         _mamaBear = null;
         _hunterShot = null;
@@ -1088,7 +1168,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
         {
             if (transition.IsTriggered(_player.Hitbox))
             {
-                LoadLevel(transition.TargetLevel);
+                if (transition.TargetLevel is { } targetLevel)
+                    LoadLevel(targetLevel);
+                else
+                    Exit();
                 return true;
             }
         }
@@ -1224,9 +1307,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     protected override void UnloadContent()
     {
+        _settingsMenu?.Dispose();
         _audio.Dispose();
         _checkpointTexture?.Dispose();
         _pinkieName?.Dispose();
+        _pinkieHealthFrame?.Dispose();
         _checkpointGlowTexture?.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;

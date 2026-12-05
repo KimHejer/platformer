@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Platformer.Game.Settings;
 using Platformer.Game.Physics;
 using Platformer.Game.World;
 
@@ -51,7 +52,7 @@ public class Player
         Velocity = Vector2.Zero;
     }
 
-    public void Update(GameTime gameTime, KeyboardState keyboard)
+    public void Update(GameTime gameTime, KeyboardState keyboard, GameSettings? settings = null)
     {
         float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
@@ -62,10 +63,10 @@ public class Player
 
         float horizontalInput = 0f;
 
-        if (keyboard.IsKeyDown(Keys.A))
+        if (keyboard.IsKeyDown(settings?.KeyFor(GameAction.MoveLeft) ?? Keys.A))
             horizontalInput -= 1f;
 
-        if (keyboard.IsKeyDown(Keys.D))
+        if (keyboard.IsKeyDown(settings?.KeyFor(GameAction.MoveRight) ?? Keys.D))
             horizontalInput += 1f;
 
         Velocity = new Vector2(
@@ -73,9 +74,9 @@ public class Player
             Velocity.Y
         );
 
-        WantsToDrop = keyboard.IsKeyDown(Keys.S);
+        WantsToDrop = keyboard.IsKeyDown(settings?.KeyFor(GameAction.Drop) ?? Keys.S);
 
-        bool jumpHeld = keyboard.IsKeyDown(Keys.W);
+        bool jumpHeld = keyboard.IsKeyDown(settings?.KeyFor(GameAction.Jump) ?? Keys.W);
         bool jumpPressed = jumpHeld && !_wasJumpHeld;
 
         if (

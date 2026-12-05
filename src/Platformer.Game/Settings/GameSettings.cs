@@ -1,0 +1,92 @@
+using System.Text.Json;
+using Microsoft.Xna.Framework.Input;
+
+namespace Platformer.Game.Settings;
+
+public enum GameAction
+{
+    MoveLeft,
+    MoveRight,
+    Jump,
+    Drop,
+    Shoot,
+    Reset,
+    Settings
+}
+
+public sealed class GameSettings
+{
+    private static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Platformer", "settings.json");
+
+    public float MasterVolume { get; set; } = 1f;
+    public float MusicVolume { get; set; } = 0.01f;
+    public float EffectsVolume { get; set; } = 0.01f;
+    public Dictionary<GameAction, Keys> Bindings { get; set; } = new()
+    {
+        [GameAction.MoveLeft] = Keys.A,
+        [GameAction.MoveRight] = Keys.D,
+        [GameAction.Jump] = Keys.W,
+        [GameAction.Drop] = Keys.S,
+        [GameAction.Shoot] = Keys.Space,
+        [GameAction.Reset] = Keys.R,
+        [GameAction.Settings] = Keys.Escape
+    };
+
+    public Keys KeyFor(GameAction action) => Bindings[action];
+
+    public bool TryBind(GameAction action, Keys key)
+    {
+        if (key == Keys.None || (key == Keys.Escape && action != GameAction.Settings) ||
+            Bindings.Any(binding => binding.Key != action && binding.Value == key))
+            return false;
+
+        Bindings[action] = key;
+        return true;
+    }
+
+    public static GameSettings Load()
+    {
+        try
+        {
+            string json = File.ReadAllText(FilePath);
+            var saved = JsonSerializer.Deserialize<GameSettings>(json);
+            if (saved is null)
+                return new GameSettings();
+
+            var defaults = new GameSettings();
+            if (saved.Bindings is null || saved.Bindings.Count != defaults.Bindings.Count ||
+                defaults.Bindings.Keys.Any(action => !saved.Bindings.TryGetValue(action, out Keys key) ||
+                    !Enum.IsDefined(key) || key == Keys.None || (key == Keys.Escape && action != GameAction.Settings)) ||
+                saved.Bindings.Values.Distinct().Count() != defaults.Bindings.Count)
+                saved.Bindings = defaults.Bindings;
+
+            saved.MasterVolume = Math.Clamp(saved.MasterVolume, 0f, 1f);
+            saved.MusicVolume = Math.Clamp(saved.MusicVolume, 0f, 1f);
+            saved.EffectsVolume = Math.Clamp(saved.EffectsVolume, 0f, 1f);
+            return saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new GameSettings();
+        }
+    }
+
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            string temporary = FilePath + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this));
+            File.Move(temporary, FilePath, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+            return false;
+        }
+    }
+}

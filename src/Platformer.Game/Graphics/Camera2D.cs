@@ -6,8 +6,8 @@ public class Camera2D
 {
     public Vector2 Position { get; private set; }
 
-    private readonly int _viewportWidth;
-    private readonly int _viewportHeight;
+    private int _viewportWidth;
+    private int _viewportHeight;
 
     private const float LeftBoundary = 0.30f;
     private const float RightBoundary = 0.70f;
@@ -16,8 +16,17 @@ public class Camera2D
 
     public Camera2D(int viewportWidth, int viewportHeight)
     {
+        Resize(viewportWidth, viewportHeight);
+    }
+
+    public bool Resize(int viewportWidth, int viewportHeight)
+    {
+        if (_viewportWidth == viewportWidth && _viewportHeight == viewportHeight)
+            return false;
+
         _viewportWidth = viewportWidth;
         _viewportHeight = viewportHeight;
+        return true;
     }
 
     public void Update(Vector2 target, int levelWidth, int levelHeight)

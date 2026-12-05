@@ -7,10 +7,22 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
     private readonly Dictionary<string, SoundEffect> _effects = new(StringComparer.Ordinal);
     private readonly List<(SoundEffectInstance Instance, float Gain)> _playingEffects = new();
     private MusicStream? _music;
+    private float _masterVolume = 1f;
     private float _musicVolume = 0.01f;
     private float _musicSpeed = 1f;
     private float _effectVolume = 0.01f;
     private float _effectSpeed = 1f;
+
+    public float MasterVolume
+    {
+        get => _masterVolume;
+        set
+        {
+            _masterVolume = Math.Clamp(value, 0f, 1f);
+            _music?.SetVolume(_musicVolume * _masterVolume);
+            UpdateEffectVolumes();
+        }
+    }
 
     public float MusicVolume
     {
@@ -18,7 +30,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         set
         {
             _musicVolume = Math.Clamp(value, 0f, 1f);
-            _music?.SetVolume(_musicVolume);
+            _music?.SetVolume(_musicVolume * _masterVolume);
         }
     }
 
@@ -38,8 +50,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         set
         {
             _effectVolume = Math.Clamp(value, 0f, 1f);
-            foreach (var (effect, gain) in _playingEffects)
-                effect.Volume = Math.Clamp(_effectVolume * gain, 0f, 1f);
+            UpdateEffectVolumes();
         }
     }
 
@@ -64,7 +75,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         _music = new MusicStream(Path.Combine(audioDirectory, "Music", track + ".ogg"), loop);
         try
         {
-            _music.SetVolume(_musicVolume);
+            _music.SetVolume(_musicVolume * _masterVolume);
             _music.SetPitch(MathF.Log2(_musicSpeed));
             _music.Play();
         }
@@ -97,7 +108,7 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
         try
         {
             instance.IsLooped = loop;
-            instance.Volume = Math.Clamp(_effectVolume * gain, 0f, 1f);
+            instance.Volume = EffectPlaybackVolume(gain);
             instance.Pitch = MathF.Log2(_effectSpeed);
             instance.Play();
             _playingEffects.Add((instance, gain));
@@ -116,6 +127,14 @@ public sealed class AudioSystem(string audioDirectory) : IDisposable
             effect.Dispose();
 
         _playingEffects.Clear();
+    }
+
+    private float EffectPlaybackVolume(float gain) => _masterVolume * Math.Clamp(_effectVolume * gain, 0f, 1f);
+
+    private void UpdateEffectVolumes()
+    {
+        foreach (var (effect, gain) in _playingEffects)
+            effect.Volume = EffectPlaybackVolume(gain);
     }
 
     public void Update()

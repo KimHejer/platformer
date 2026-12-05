@@ -1,0 +1,400 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Platformer.Game.Audio;
+
+namespace Platformer.Game.Settings;
+
+public enum SettingsResult { StayOpen, Resume, Quit }
+
+public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font, Texture2D portrait) : IDisposable
+{
+    private const int Width = 710;
+    private const int Height = 480;
+    private const int FontWidth = 12;
+    private const int FontHeight = 24;
+    private static readonly string[] AudioLabels = ["Master", "Music", "Sound effects"];
+    private static readonly (GameAction Action, string Label)[] Actions =
+    [
+        (GameAction.MoveLeft, "Move left"),
+        (GameAction.MoveRight, "Move right"),
+        (GameAction.Jump, "Jump"),
+        (GameAction.Drop, "Drop through"),
+        (GameAction.Shoot, "Shoot"),
+        (GameAction.Reset, "Restart"),
+        (GameAction.Settings, "Open settings")
+    ];
+    private static readonly Rectangle AudioTab = new(25, 98, 190, 36);
+    private static readonly Rectangle ControlsTab = new(25, 144, 190, 36);
+    private static readonly Rectangle ResumeButton = new(25, 373, 190, 36);
+    private static readonly Rectangle QuitButton = new(25, 421, 190, 36);
+    private static readonly Rectangle RestoreButton = new(349, 407, 202, 39);
+    private static readonly Rectangle SaveButton = new(563, 407, 122, 39);
+    private static readonly Rectangle ExitDialog = new(175, 163, 360, 154);
+    private static readonly Rectangle CancelExitButton = new(195, 253, 152, 39);
+    private static readonly Rectangle ConfirmExitButton = new(363, 253, 152, 39);
+    private static readonly Color Accent = new(100, 227, 201);
+    private static readonly Color Muted = new(170, 184, 199);
+    private static readonly Color Surface = new(37, 36, 51);
+    private static readonly Color Focus = new(47, 63, 70);
+    private static readonly Color Gold = new(237, 175, 105);
+
+    private bool _controls;
+    private int _selected;
+    private int? _dragging;
+    private GameAction? _binding;
+    private bool _rejectedKey;
+    private ButtonState _previousMouse;
+    private GameSettings _draft = new();
+    private string? _notice;
+    private Point _pointer;
+    private bool _confirmingExit;
+    private bool _exitSelected;
+
+    private int RowCount => _controls ? Actions.Length : AudioLabels.Length;
+
+    public void Open(MouseState mouse)
+    {
+        _previousMouse = mouse.LeftButton;
+        _dragging = null;
+        _binding = null;
+        _rejectedKey = false;
+        _notice = null;
+        _confirmingExit = false;
+        _draft = new GameSettings
+        {
+            MasterVolume = settings.MasterVolume,
+            MusicVolume = settings.MusicVolume,
+            EffectsVolume = settings.EffectsVolume,
+            Bindings = new(settings.Bindings)
+        };
+    }
+
+    public void ApplyAudio() => ApplyAudio(settings);
+
+    private void ApplyAudio(GameSettings values)
+    {
+        audio.MasterVolume = values.MasterVolume;
+        audio.MusicVolume = values.MusicVolume;
+        audio.EffectVolume = values.EffectsVolume;
+    }
+
+    public SettingsResult Update(KeyboardState keyboard, KeyboardState previous, MouseState mouse, Point viewport)
+    {
+        bool Pressed(Keys key) => keyboard.IsKeyDown(key) && previous.IsKeyUp(key);
+        bool mouseDown = mouse.LeftButton == ButtonState.Pressed;
+        bool clicked = mouseDown && _previousMouse == ButtonState.Released;
+        _previousMouse = mouse.LeftButton;
+        Matrix inverse = Matrix.Invert(Layout(viewport));
+        Point pointer = Vector2.Transform(mouse.Position.ToVector2(), inverse).ToPoint();
+        _pointer = pointer;
+
+        if (_confirmingExit)
+        {
+            if (Pressed(Keys.Left) || Pressed(Keys.Right) || Pressed(Keys.Tab))
+                _exitSelected = !_exitSelected;
+
+            if ((clicked && ConfirmExitButton.Contains(pointer)) || (Pressed(Keys.Enter) && _exitSelected))
+                return SettingsResult.Quit;
+            if ((clicked && CancelExitButton.Contains(pointer)) || Pressed(Keys.Escape) || Pressed(Keys.Enter))
+                _confirmingExit = false;
+
+            return SettingsResult.StayOpen;
+        }
+
+        if (clicked && QuitButton.Contains(pointer))
+        {
+            OpenExitConfirmation();
+            return SettingsResult.StayOpen;
+        }
+        if (clicked && ResumeButton.Contains(pointer))
+            return SettingsResult.Resume;
+        if (clicked && (AudioTab.Contains(pointer) || ControlsTab.Contains(pointer)))
+        {
+            SelectCategory(ControlsTab.Contains(pointer));
+            return SettingsResult.StayOpen;
+        }
+        if (clicked && (RestoreButton.Contains(pointer) || SaveButton.Contains(pointer)))
+        {
+            if (RestoreButton.Contains(pointer))
+                RestorePage();
+            else
+                SavePage();
+            return SettingsResult.StayOpen;
+        }
+
+        if (_binding is { } action)
+        {
+            if (Pressed(Keys.Escape))
+            {
+                if (action == GameAction.Settings)
+                    _draft.TryBind(action, Keys.Escape);
+                _binding = null;
+            }
+            else
+            {
+                Keys key = keyboard.GetPressedKeys().FirstOrDefault(Pressed);
+                if (key != Keys.None)
+                {
+                    _rejectedKey = !_draft.TryBind(action, key);
+                    if (!_rejectedKey)
+                        _binding = null;
+                }
+            }
+            return SettingsResult.StayOpen;
+        }
+
+        if (Pressed(Keys.Escape))
+            return SettingsResult.Resume;
+
+        if (Pressed(Keys.Tab))
+            SelectCategory(!_controls);
+
+        int focusCount = RowCount + 4;
+        if (Pressed(Keys.Up))
+            _selected = (_selected + focusCount - 1) % focusCount;
+        if (Pressed(Keys.Down))
+            _selected = (_selected + 1) % focusCount;
+
+        if (clicked)
+        {
+            for (int row = 0; row < RowCount; row++)
+            {
+                if (!Row(row).Contains(pointer))
+                    continue;
+
+                _selected = row;
+                if (_controls)
+                    BeginBinding();
+                else if (pointer.X >= Slider(row).Left - 8)
+                    _dragging = row;
+                break;
+            }
+        }
+
+        if (!mouseDown)
+            _dragging = null;
+
+        if (_dragging is int slider)
+        {
+            Rectangle track = Slider(slider);
+            SetVolume(slider, (pointer.X - track.Left) / (float)track.Width);
+        }
+
+        if (_selected < RowCount && !_controls)
+        {
+            int step = (Pressed(Keys.Right) ? 1 : 0) - (Pressed(Keys.Left) ? 1 : 0);
+            if (step != 0)
+                SetVolume(_selected, GetVolume(_selected) + step * 0.01f);
+        }
+
+        if (!Pressed(Keys.Enter))
+            return SettingsResult.StayOpen;
+
+        if (_selected == RowCount)
+            RestorePage();
+        else if (_selected == RowCount + 1)
+            SavePage();
+        else if (_selected == RowCount + 2)
+            return SettingsResult.Resume;
+        else if (_selected == RowCount + 3)
+            OpenExitConfirmation();
+        else if (_controls)
+            BeginBinding();
+        return SettingsResult.StayOpen;
+    }
+
+    private void OpenExitConfirmation()
+    {
+        _binding = null;
+        _dragging = null;
+        _exitSelected = false;
+        _confirmingExit = true;
+    }
+
+    private void BeginBinding()
+    {
+        _notice = null;
+        _binding = Actions[_selected].Action;
+        _rejectedKey = false;
+    }
+
+    private void SelectCategory(bool controls)
+    {
+        _controls = controls;
+        _selected = 0;
+        _dragging = null;
+        _binding = null;
+        _notice = null;
+    }
+
+    private float GetVolume(int row) => row switch
+    {
+        0 => _draft.MasterVolume,
+        1 => _draft.MusicVolume,
+        _ => _draft.EffectsVolume
+    };
+
+    private void SetVolume(int row, float value)
+    {
+        value = MathF.Round(Math.Clamp(value, 0f, 1f) * 100f) / 100f;
+        _notice = null;
+        if (row == 0)
+            audio.MasterVolume = _draft.MasterVolume = value;
+        else if (row == 1)
+            audio.MusicVolume = _draft.MusicVolume = value;
+        else
+            audio.EffectVolume = _draft.EffectsVolume = value;
+    }
+
+    private void RestorePage()
+    {
+        _binding = null;
+        var defaults = new GameSettings();
+        if (_controls)
+            _draft.Bindings = defaults.Bindings;
+        else
+        {
+            _draft.MasterVolume = defaults.MasterVolume;
+            _draft.MusicVolume = defaults.MusicVolume;
+            _draft.EffectsVolume = defaults.EffectsVolume;
+            ApplyAudio(_draft);
+        }
+
+        _notice = "Defaults restored. Save to apply.";
+    }
+
+    private void SavePage()
+    {
+        _binding = null;
+        if (_controls)
+            settings.Bindings = new(_draft.Bindings);
+        else
+        {
+            settings.MasterVolume = _draft.MasterVolume;
+            settings.MusicVolume = _draft.MusicVolume;
+            settings.EffectsVolume = _draft.EffectsVolume;
+        }
+
+        _notice = settings.Save() ? "Settings saved." : "Applied for this session.";
+    }
+
+    public void Draw(SpriteBatch batch, Texture2D pixel, Point viewport)
+    {
+        batch.Begin();
+        batch.Draw(pixel, new Rectangle(0, 0, viewport.X, viewport.Y), Color.Black * 0.65f);
+        batch.End();
+
+        batch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Layout(viewport));
+        batch.Draw(pixel, new Rectangle(6, 7, Width, Height), Color.Black * 0.65f);
+        batch.Draw(pixel, new Rectangle(0, 0, Width, Height), new Color(90, 65, 62));
+        batch.Draw(pixel, new Rectangle(3, 3, Width - 6, Height - 6), new Color(22, 21, 34));
+        batch.Draw(pixel, new Rectangle(9, 9, Width - 18, 2), Gold);
+        batch.Draw(pixel, new Rectangle(14, 18, 212, 448), new Color(32, 30, 44));
+        batch.Draw(pixel, new Rectangle(226, 18, 2, 448), new Color(88, 65, 66));
+
+        DrawText(batch, "Settings", 30, 32, Gold, 1.5f);
+        DrawText(batch, _controls ? "Key bindings" : "Audio", 246, 32, Color.White, 1.5f);
+        batch.Draw(pixel, new Rectangle(246, 76, 439, 2), new Color(76, 62, 74));
+        Button(AudioTab, "Audio", !_controls);
+        Button(ControlsTab, "Key bindings", _controls);
+
+        // Use the game's idle sprite in a small framed portrait.
+        batch.Draw(pixel, new Rectangle(60, 211, 120, 128), new Color(72, 58, 64));
+        batch.Draw(pixel, new Rectangle(64, 215, 112, 120), new Color(25, 39, 54));
+        batch.Draw(pixel, new Rectangle(71, 230, 98, 98), new Color(32, 56, 68));
+        batch.Draw(pixel, new Rectangle(76, 316, 88, 7), new Color(18, 30, 43));
+        batch.Draw(portrait, new Rectangle(84, 240, 72, 76), new Rectangle(19, 15, 72, 76), Color.White);
+
+        for (int row = 0; row < RowCount; row++)
+        {
+            Rectangle bounds = Row(row);
+            batch.Draw(pixel, bounds, row == _selected ? Focus : Surface);
+
+            if (_controls)
+            {
+                var (action, label) = Actions[row];
+                DrawText(batch, label, bounds.Left + 10, bounds.Top + 4, Color.White);
+                string key = _binding == action ? "Press a key" : _draft.KeyFor(action).ToString();
+                DrawText(batch, key, bounds.Right - 10 - key.Length * FontWidth, bounds.Top + 4, Accent);
+            }
+            else
+            {
+                int labelTop = bounds.Center.Y - FontHeight / 2;
+                DrawText(batch, AudioLabels[row], bounds.Left + 10, labelTop, Color.White);
+                Rectangle track = Slider(row);
+                float volume = GetVolume(row);
+                int thumb = track.Left + (int)MathF.Round(track.Width * volume);
+                batch.Draw(pixel, track, new Color(14, 21, 33));
+                batch.Draw(pixel, new Rectangle(track.Left, track.Top, thumb - track.Left, track.Height), Accent);
+                batch.Draw(pixel, new Rectangle(thumb - 3, track.Top - 3, 6, track.Height + 6), Color.White);
+                DrawText(batch, $"{MathF.Round(volume * 100f)}%", 625, labelTop, Accent);
+            }
+        }
+
+        batch.Draw(pixel, new Rectangle(246, 394, 439, 2), new Color(76, 62, 74));
+        Button(RestoreButton, "Restore defaults", _selected == RowCount);
+        Button(SaveButton, "Save", _selected == RowCount + 1, primary: true);
+        Button(ResumeButton, "Resume", _selected == RowCount + 2);
+        Button(QuitButton, "Exit game", _selected == RowCount + 3);
+        string hint = _binding switch
+        {
+            null => _notice ?? "",
+            _ when _rejectedKey => "Key unavailable. Try another.",
+            GameAction.Settings => "Press a key    Esc: restore default",
+            _ => "Press a key    Esc: cancel"
+        };
+        DrawText(batch, hint, 246, 451, Muted, 0.8f);
+
+        if (_confirmingExit)
+        {
+            batch.Draw(pixel, new Rectangle(0, 0, Width, Height), Color.Black * 0.65f);
+            batch.Draw(pixel, ExitDialog, new Color(90, 65, 62));
+            Rectangle inside = ExitDialog;
+            inside.Inflate(-3, -3);
+            batch.Draw(pixel, inside, new Color(22, 21, 34));
+            batch.Draw(pixel, new Rectangle(ExitDialog.X + 8, ExitDialog.Y + 9, ExitDialog.Width - 16, 2), Gold);
+            DrawText(batch, "Exit game?", ExitDialog.X + 20, ExitDialog.Y + 28, Color.White, 1.25f);
+            Button(CancelExitButton, "Cancel", !_exitSelected);
+            Button(ConfirmExitButton, "Exit game", _exitSelected);
+        }
+
+        batch.End();
+
+        void Button(Rectangle rect, string label, bool active, bool primary = false)
+        {
+            bool highlighted = active || rect.Contains(_pointer);
+            batch.Draw(pixel, rect, highlighted ? Accent : new Color(85, 66, 73));
+            Rectangle inside = rect;
+            inside.Inflate(-2, -2);
+            batch.Draw(pixel, inside, primary ? new Color(31, 78, 75) : highlighted ? Focus : Surface);
+            DrawText(batch, label, rect.Center.X - label.Length * FontWidth / 2, rect.Top + 7,
+                highlighted || primary ? Accent : Color.White);
+        }
+    }
+
+    private void DrawText(SpriteBatch batch, string text, float x, float y, Color color, float scale = 1f)
+    {
+        foreach (char character in text)
+        {
+            int index = character is >= ' ' and <= '~' ? character - ' ' : '?' - ' ';
+            Rectangle source = new(index % 16 * FontWidth, index / 16 * FontHeight, FontWidth, FontHeight);
+            batch.Draw(font, new Vector2(x, y), source, color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            x += FontWidth * scale;
+        }
+    }
+
+    private Rectangle Row(int row) => _controls
+        ? new Rectangle(246, 102 + row * 39, 439, 33)
+        : new Rectangle(246, 110 + row * 55, 439, 42);
+    private Rectangle Slider(int row) => new(445, Row(row).Top + 16, 165, 8);
+
+    private static Matrix Layout(Point viewport)
+    {
+        float scale = Math.Min(1.35f, Math.Min(viewport.X / (Width + 24f), viewport.Y / (Height + 24f)));
+        return Matrix.CreateScale(scale) *
+            Matrix.CreateTranslation((viewport.X - Width * scale) / 2f, (viewport.Y - Height * scale) / 2f, 0f);
+    }
+
+    public void Dispose() => font.Dispose();
+}
