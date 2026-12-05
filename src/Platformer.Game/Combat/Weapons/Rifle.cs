@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Platformer.Game.Combat.Projectiles;
 
 namespace Platformer.Game.Combat.Weapons;
@@ -9,14 +10,16 @@ public class Rifle : Weapon
     private const float BulletSpeed = 800f;
     private const int MaxActiveBullets = 5;
     private readonly List<Projectile> _bullets = new(MaxActiveBullets);
+    private readonly Texture2D? _bulletSprite;
 
     /// <summary>Initializes a new <see cref="Rifle"/> instance.</summary>
-    public Rifle() : base(
+    /// <param name="bulletSprite">The optional sprite used by this rifle's bullets.</param>
+    public Rifle(Texture2D? bulletSprite = null) : base(
         fireRate: 8f,
         damage: 20
     ) 
     {
-
+        _bulletSprite = bulletSprite;
     }
 
     /// <inheritdoc/>
@@ -42,7 +45,8 @@ public class Rifle : Weapon
         return new Bullet(
             origin,
             direction * BulletSpeed,
-            Damage
+            Damage,
+            _bulletSprite
         );
     }
 }

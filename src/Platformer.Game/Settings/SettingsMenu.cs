@@ -322,7 +322,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         batch.Draw(pixel, new Rectangle(64, 215, 112, 120), new Color(25, 39, 54));
         batch.Draw(pixel, new Rectangle(71, 230, 98, 98), new Color(32, 56, 68));
         batch.Draw(pixel, new Rectangle(76, 316, 88, 7), new Color(18, 30, 43));
-        batch.Draw(portrait, new Rectangle(84, 240, 72, 76), new Rectangle(19, 15, 72, 76), Color.White);
+        batch.Draw(portrait, new Rectangle(78, 239, 84, 78), new Rectangle(54, 19, 84, 78), Color.White);
 
         for (int row = 0; row < RowCount; row++)
         {

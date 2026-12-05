@@ -55,6 +55,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     // Combat
     private Rifle _rifle = null!;
+    private Texture2D _muzzleFlash = null!;
+    private const float MuzzleFlashDuration = 0.055f;
+    private float _muzzleFlashRemaining;
     private ProjectileManager _projectileManager = null!;
     private PinkieEncounter _bossEncounter = null!;
     private BearChaseEncounter _chaseEncounter = null!;
@@ -109,7 +112,6 @@ public class Game1 : Microsoft.Xna.Framework.Game
             GraphicsDevice.Viewport.Height
         );
 
-        _rifle = new Rifle();
         _projectileManager = new ProjectileManager();
         _projectileManager.EnemyHit += () => PlaySound("hit_8bit");
 
@@ -128,6 +130,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _spikeTexture = CreateSpikeTexture(32, 32);
         _spriteAssets = new SpriteAssets(GraphicsDevice);
+        _rifle = new Rifle(_spriteAssets.Load(Path.Combine("Kix", "Effects", "bullet.png")));
+        _muzzleFlash = _spriteAssets.Load(Path.Combine("Kix", "Effects", "muzzle_flash.png"));
         _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
 
         _kixAnimator.AddAnimation("Idle", _spriteAssets.LoadFrames("Kix", "Idle", "idle"));
@@ -196,6 +200,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _muzzleFlashRemaining = Math.Max(0f, _muzzleFlashRemaining - deltaTime);
         _player.Health.UpdateHitFlash(deltaTime);
         foreach (Enemy enemy in _level.Enemies)
             enemy.Health.UpdateHitFlash(deltaTime);
@@ -295,27 +300,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _rifle.Update(gameTime);
 
-        Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
-
-
-        if (shooting && !_player.IsDead)
-        {
-            Vector2 bulletOrigin = new(
-                _player.Position.X + Player.Width / 2,
-                _player.Position.Y + Player.Height / 2
-            );
-
-            Projectile? bullet = _rifle.TryFire(
-                bulletOrigin,
-                direction
-            );
-
-            if (bullet != null)
-            {
-                _projectileManager.Add(bullet);
-                PlaySound("shot-1");
-            }
-        }
+        if (shooting)
+            TryShoot();
 
         Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
         _projectileManager.Update(
@@ -426,7 +412,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         {
             _kixAnimator.Play(shooting ? "RunShoot" : "Run",
                 keepPhase: current is "Run" or "RunShoot");
-            _kixAnimator.FramesPerSecond = 24f;
+            _kixAnimator.FramesPerSecond = 32f;
         }
         else
         {
@@ -435,19 +421,51 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
     }
 
-    // Keep the body registered across clips with different amounts of blank canvas and muzzle flash.
-    private Vector2 GetKixFrameAnchor() => _kixAnimator.CurrentAnimation switch
-    {
-        "Idle" => new Vector2(54, 89),
-        "Run" or "RunShoot" => new Vector2(62, 89),
-        "Jump" or "Fall" or "FallShoot" => new Vector2(57, 90),
-        "Land" => new Vector2(59, 90),
-        "Shoot" => new Vector2(52 + ShootRecoilOffset[_kixAnimator.CurrentFrameIndex], 89),
-        "Death" => new Vector2(96, Math.Min(90, 82 + _kixAnimator.CurrentFrameIndex)),
-        _ => new Vector2(62, 90)
-    };
+    // All Kix frames share the same body center and ground line.
+    private const int KixGroundLine = 96;
 
-    private static readonly int[] ShootRecoilOffset = { 0, 0, 0, 0, 2, 3, 4, 5, 6, 7, 6, 0 };
+    // Barrel tips measured in the right-facing source frames, grouped by held pose.
+    private static readonly Vector2[] StandingMuzzles = [new(130, 58.5f), new(129, 55.5f), new(131, 58.5f)];
+    private static readonly Vector2[] RunningMuzzles = [new(122, 58), new(123, 53), new(120, 58.5f), new(124, 58.5f)];
+    private static readonly Vector2[] FallingMuzzles = [new(125, 52.5f), new(125, 56.5f), new(124, 61.5f), new(125, 56.5f)];
+    private static readonly Vector2[] RisingMuzzles = [new(123, 56), new(121, 67.5f)];
+
+    private Vector2 KixSpritePosition(Texture2D frame) =>
+        new(_player.Center.X - frame.Width / 2f, _player.Position.Y + Player.Height - KixGroundLine);
+
+    private Vector2? KixMuzzlePosition()
+    {
+        int frameIndex = _kixAnimator.CurrentFrameIndex;
+        Vector2? muzzle = _kixAnimator.CurrentAnimation switch
+        {
+            "Shoot" => StandingMuzzles[frameIndex switch { >= 3 and <= 4 => 1, >= 5 and <= 7 => 2, _ => 0 }],
+            "RunShoot" => RunningMuzzles[frameIndex / 3],
+            "FallShoot" => FallingMuzzles[frameIndex / 3],
+            "Jump" => RisingMuzzles[frameIndex / 4],
+            _ => null
+        };
+        if (muzzle is not { } point)
+            return null;
+
+        Texture2D frame = _kixAnimator.CurrentFrame;
+        if (!_facingRight)
+            point.X = frame.Width - point.X;
+        return KixSpritePosition(frame) + point;
+    }
+
+    private void TryShoot()
+    {
+        if (KixMuzzlePosition() is not { } muzzle)
+            return;
+
+        Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
+        if (_rifle.TryFire(muzzle, direction) is not { } bullet)
+            return;
+
+        _projectileManager.Add(bullet);
+        _muzzleFlashRemaining = MuzzleFlashDuration;
+        PlaySound("shot-1");
+    }
 
     /// <inheritdoc/>
     protected override void Draw(GameTime gameTime)
@@ -620,12 +638,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         Texture2D frame = _kixAnimator.CurrentFrame;
 
-        Vector2 kixAnchor = GetKixFrameAnchor();
-        float anchorX = _facingRight ? kixAnchor.X : frame.Width - kixAnchor.X;
-        Vector2 spritePosition = new(
-            _player.Center.X - anchorX,
-            _player.Position.Y + Player.Height - kixAnchor.Y
-        );
+        Vector2 spritePosition = KixSpritePosition(frame);
 
         SpriteEffects effects = _facingRight
             ? SpriteEffects.None
@@ -642,6 +655,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
             effects,
             0f
         );
+
+        if (!_player.IsDead && _muzzleFlashRemaining > 0f && KixMuzzlePosition() is { } muzzle)
+        {
+            float visibleAmount = _muzzleFlashRemaining / MuzzleFlashDuration;
+            Vector2 origin = new(_facingRight ? 1f : _muzzleFlash.Width - 1f, _muzzleFlash.Height / 2f);
+            _spriteBatch.Draw(_muzzleFlash, muzzle, null, Color.White * visibleAmount, 0f, origin,
+                MathHelper.Lerp(0.75f, 1f, visibleAmount), effects, 0f);
+        }
 
         // //Only for testing, shows the player hitbox
         // _spriteBatch.Draw(
@@ -709,6 +730,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _projectileManager.Clear();
 
         _rifle.Reset();
+        _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
         _facingRight = true;
@@ -826,6 +848,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _projectileManager.Clear();
         _rifle.Reset();
+        _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
         _facingRight = true;
