@@ -7,7 +7,7 @@ namespace Platformer.Game.Graphics;
 public static class HealthBarRenderer
 {
     private const int BarWidth = 40;
-    private const int BarHeight = 5;
+    internal const int BarHeight = 5;
     private const int VerticalOffset = 12;
 
     /// <summary>Draws the object using the supplied sprite batch.</summary>
@@ -19,6 +19,14 @@ public static class HealthBarRenderer
         int maxHealth
     )
     {
+        DrawAt(spriteBatch, pixel,
+            new Rectangle(hitbox.Center.X - BarWidth / 2, hitbox.Top - VerticalOffset, BarWidth, BarHeight),
+            currentHealth, maxHealth);
+    }
+
+    internal static void DrawAt(
+        SpriteBatch spriteBatch, Texture2D pixel, Rectangle background, int currentHealth, int maxHealth)
+    {
         if (maxHealth <= 0 || currentHealth >= maxHealth)
             return;
 
@@ -28,18 +36,8 @@ public static class HealthBarRenderer
             1f
         );
 
-        int x = hitbox.Center.X - BarWidth / 2;
-        int y = hitbox.Top - VerticalOffset;
-
-        Rectangle background = new(
-            x, y, BarWidth, BarHeight
-        );
-
-        Rectangle foreground = new(
-            x, y,
-            (int)(BarWidth * healthRatio),
-            BarHeight
-        );
+        Rectangle foreground = background;
+        foreground.Width = (int)(background.Width * healthRatio);
 
         // Greyed out missing health
         spriteBatch.Draw(

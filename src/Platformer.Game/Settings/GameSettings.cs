@@ -19,7 +19,9 @@ public enum GameAction
     /// <summary>Restart at the active checkpoint.</summary>
     Reset,
     /// <summary>Open the settings menu.</summary>
-    Settings
+    Settings,
+    /// <summary>Switch between automatic and semi-automatic firing.</summary>
+    ToggleFireMode
 }
 
 /// <summary>Stores and persists volume settings and key bindings.</summary>
@@ -44,7 +46,8 @@ public sealed class GameSettings
         [GameAction.Drop] = Keys.S,
         [GameAction.Shoot] = Keys.Space,
         [GameAction.Reset] = Keys.R,
-        [GameAction.Settings] = Keys.Escape
+        [GameAction.Settings] = Keys.Escape,
+        [GameAction.ToggleFireMode] = Keys.V
     };
 
     /// <summary>Gets the current binding for the specified action.</summary>
@@ -72,6 +75,14 @@ public sealed class GameSettings
                 return new GameSettings();
 
             var defaults = new GameSettings();
+            if (saved.Bindings is { } bindings && !bindings.ContainsKey(GameAction.ToggleFireMode))
+            {
+                Keys key = !bindings.ContainsValue(Keys.V) ? Keys.V
+                    : Enumerable.Range((int)Keys.F1, 12).Select(value => (Keys)value)
+                        .FirstOrDefault(candidate => !bindings.ContainsValue(candidate));
+                bindings[GameAction.ToggleFireMode] = key;
+            }
+
             if (saved.Bindings is null || saved.Bindings.Count != defaults.Bindings.Count ||
                 defaults.Bindings.Keys.Any(action => !saved.Bindings.TryGetValue(action, out Keys key) ||
                     !Enum.IsDefined(key) || key == Keys.None || (key == Keys.Escape && action != GameAction.Settings)) ||

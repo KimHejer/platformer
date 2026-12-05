@@ -68,6 +68,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     // Input
     private KeyboardState _previousKeyboard;
+    private readonly HashSet<Keys> _heldEventKeys = new();
+    private int _pendingTriggerPresses;
     private readonly GameSettings _settings = GameSettings.Load();
     private SettingsMenu _settingsMenu = null!;
     private bool _settingsOpen;
@@ -79,6 +81,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _graphics.PreferredBackBufferWidth = 2400;
         _graphics.PreferredBackBufferHeight = 1200;
         Window.AllowUserResizing = true;
+        Window.KeyDown += OnGameplayKeyDown;
+        Window.KeyUp += OnGameplayKeyUp;
+        Deactivated += (_, _) =>
+        {
+            _heldEventKeys.Clear();
+            _pendingTriggerPresses = 0;
+        };
 
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
@@ -161,6 +170,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     protected override void Update(GameTime gameTime)
     {
         _audio.Update();
+        int triggerPresses = _pendingTriggerPresses;
+        _pendingTriggerPresses = 0;
         KeyboardState keyboard = Keyboard.GetState();
         KeyboardState previous = _previousKeyboard;
         _previousKeyboard = keyboard;
@@ -274,7 +285,19 @@ public class Game1 : Microsoft.Xna.Framework.Game
             }
         }
 
-        bool shooting = keyboard.IsKeyDown(_settings.KeyFor(GameAction.Shoot));
+        Keys modeKey = _settings.KeyFor(GameAction.ToggleFireMode);
+        if (keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
+        {
+            _rifle.ToggleFireMode();
+            PlaySound("fire-mode-click", gain: 3f);
+        }
+
+        Keys shootKey = _settings.KeyFor(GameAction.Shoot);
+        bool triggerHeld = keyboard.IsKeyDown(shootKey);
+        int shotsRequested = _rifle.IsAutomatic
+            ? (triggerHeld || triggerPresses > 0 ? 1 : 0)
+            : triggerPresses;
+        bool shooting = triggerHeld || shotsRequested > 0;
 
         if (_player.Velocity.X > 0f)
             _facingRight = true;
@@ -300,8 +323,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _rifle.Update(gameTime);
 
-        if (shooting)
-            TryShoot();
+        int shotsAvailable = Math.Min(shotsRequested, _rifle.RoundsRemaining);
+        for (int shot = 0; shot < shotsAvailable; shot++)
+            TryShoot((float)(shotsAvailable - shot) / shotsAvailable);
 
         Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
         _projectileManager.Update(
@@ -380,6 +404,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private void PlaySound(string name, float gain = 1f) =>
         _audio.PlayEffect(name, replaceExisting: false, gain: gain);
 
+    private void OnGameplayKeyDown(object? sender, InputKeyEventArgs input)
+    {
+        // Use key events so multiple presses between updates are counted, excluding OS repeats.
+        if (_heldEventKeys.Add(input.Key) && input.Key == _settings.KeyFor(GameAction.Shoot))
+            _pendingTriggerPresses = Math.Min(_pendingTriggerPresses + 1, Rifle.MagazineCapacity);
+    }
+
+    private void OnGameplayKeyUp(object? sender, InputKeyEventArgs input) =>
+        _heldEventKeys.Remove(input.Key);
+
     private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
     {
         _kixAnimator.Update(gameTime);
@@ -453,15 +487,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return KixSpritePosition(frame) + point;
     }
 
-    private void TryShoot()
+    private void TryShoot(float firstStepFraction)
     {
         if (KixMuzzlePosition() is not { } muzzle)
             return;
 
         Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
-        if (_rifle.TryFire(muzzle, direction) is not { } bullet)
+        if (_rifle.TryFire(muzzle, direction) is not Bullet bullet)
             return;
 
+        bullet.FirstStepFraction = firstStepFraction;
         _projectileManager.Add(bullet);
         _muzzleFlashRemaining = MuzzleFlashDuration;
         PlaySound("shot-1");
@@ -673,13 +708,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         if (!_player.IsDead)
         {
-            HealthBarRenderer.Draw(
-                _spriteBatch,
-                _pixel,
-                _player.Hitbox,
-                _player.Health.Current,
-                _player.Health.Max
-            );
+            int width = AmmoBarRenderer.Width(Rifle.MagazineCapacity);
+            int left = (int)MathF.Round(_player.Center.X - width / 2f);
+            int ammoTop = (int)MathF.Round(spritePosition.Y) + 2;
+            int healthTop = ammoTop - HealthBarRenderer.BarHeight - 2;
+            AmmoBarRenderer.Draw(_spriteBatch, _pixel, new Point(left, ammoTop),
+                _rifle.RoundsRemaining, Rifle.MagazineCapacity);
+            HealthBarRenderer.DrawAt(_spriteBatch, _pixel,
+                new Rectangle(left, healthTop, width, HealthBarRenderer.BarHeight),
+                _player.Health.Current, _player.Health.Max);
         }
 
         _tiledRenderer?.Draw(_spriteBatch, foreground: true, _camera.Position, viewportSize, activeCheckpoint);

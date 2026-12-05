@@ -35,6 +35,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         (GameAction.Jump, "Jump"),
         (GameAction.Drop, "Drop through"),
         (GameAction.Shoot, "Shoot"),
+        (GameAction.ToggleFireMode, "Switch fire mode"),
         (GameAction.Reset, "Restart"),
         (GameAction.Settings, "Open settings")
     ];
@@ -403,7 +404,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     }
 
     private Rectangle Row(int row) => _controls
-        ? new Rectangle(246, 102 + row * 39, 439, 33)
+        ? new Rectangle(246, 102 + row * 35, 439, 31)
         : new Rectangle(246, 110 + row * 55, 439, 42);
     private Rectangle Slider(int row) => new(445, Row(row).Top + 16, 165, 8);
 

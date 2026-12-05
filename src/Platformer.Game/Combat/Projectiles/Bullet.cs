@@ -10,6 +10,9 @@ public class Bullet : Projectile
     private const int RoundHeight = 4;
     private readonly Texture2D? _sprite;
 
+    // Shots queued in one update can leave the muzzle at different points in that update.
+    internal float FirstStepFraction { get; set; } = 1f;
+
     /// <summary>Initializes a new <see cref="Bullet"/> instance.</summary>
     /// <param name="position">The world position of the muzzle.</param>
     /// <param name="velocity">The flight velocity in world pixels per second.</param>
@@ -20,6 +23,13 @@ public class Bullet : Projectile
             velocity, RoundWidth, RoundHeight, damage)
     {
         _sprite = sprite;
+    }
+
+    /// <inheritdoc/>
+    public override void Update(GameTime gameTime)
+    {
+        Position += Velocity * ((float)gameTime.ElapsedGameTime.TotalSeconds * FirstStepFraction);
+        FirstStepFraction = 1f;
     }
 
     /// <inheritdoc/>

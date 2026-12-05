@@ -25,7 +25,7 @@ public abstract class Weapon
     }
 
     /// <summary>Advances the object by one simulation step.</summary>
-    public void Update(GameTime gameTime)
+    public virtual void Update(GameTime gameTime)
     {
         float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
@@ -33,15 +33,19 @@ public abstract class Weapon
     }
 
     /// <summary>Restores the initial state.</summary>
-    public void Reset()
+    public virtual void Reset()
     {
         _cooldown = 0f;
     }
 
     /// <summary>Returns a new projectile when firing is allowed.</summary>
     public virtual Projectile? TryFire(Vector2 origin, Vector2 direction)
+        => Fire(origin, direction, enforceCooldown: true);
+
+    /// <summary>Creates a shot and records its cooldown, optionally requiring the previous cooldown to finish.</summary>
+    protected Projectile? Fire(Vector2 origin, Vector2 direction, bool enforceCooldown)
     {
-        if (_cooldown > 0f)
+        if (enforceCooldown && _cooldown > 0f)
             return null;
         
         if (direction == Vector2.Zero)
