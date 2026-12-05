@@ -8,20 +8,30 @@ using Platformer.Game.World;
 
 namespace Platformer.Game.Entities.Enemies.Bosses;
 
+public enum PinkieStompPhase
+{
+    Spikes,
+    WaveBarrage,
+    Combined
+}
+
 public sealed class Pinkie : Enemy
 {
     private const float WaveCooldown = 1.5f;
     private const float WaveSpeed = 1200f;
     private const int WaveDamage = 50;
+    private const float RageWaveSpeedMultiplier = 1.25f;
+    private const float RageDamageMultiplier = 1.5f;
     private const float StompCooldown = 6f;
+    private const float NormalStompRecovery = 9f;
     private const float StompWindup = 1f / 3f;
     private const float BarrageDuration = 10f;
     private const int SpikeWaveCount = 3;
     private const float SpikeRowInterval = 3.75f;
-    private const float BarrageRowInterval = 0.30f;
+    private const float BarrageRowInterval = 0.38f;
     private const float BarrageWaveSpeed = 350f;
     private const int BarrageWaveDamage = 25;
-    private static readonly int[] BarrageAngles = { -50, -25, 0, 25, 50 };
+    private static readonly int[] BarrageAngles = { -64, -32, 0, 32, 64 };
 
     private readonly FloatingPlatform _platform;
     private readonly List<FallingSpike> _fallingSpikes = new();
@@ -29,10 +39,16 @@ public sealed class Pinkie : Enemy
     private float _timeUntilStomp = StompCooldown;
     private float _stompWindupLeft;
     private float _barrageTimeLeft;
-    private float _timeUntilRow;
+    private float _timeUntilBarrageRow;
+    private float _timeUntilSpikeRow;
     private int _spikeWavesRemaining;
     private bool _nextStompIsBarrage;
+    private PinkieStompPhase _pendingPhase;
+    private bool _rageRoarPlayed;
 
+    public bool IsEnraged => Health.Current <= Health.Max / 2;
+    public event Action? SpikeStomped;
+    public event Action? Enraged;
     public IReadOnlyList<FallingSpike> FallingSpikes => _fallingSpikes;
     private Vector2 WaveOrigin => new(Hitbox.Left, Hitbox.Center.Y);
 
@@ -58,6 +74,11 @@ public sealed class Pinkie : Enemy
     {
         // No gravity or independent movement.
         SyncPosition();
+        if (IsEnraged && !IsDead && !_rageRoarPlayed)
+        {
+            _rageRoarPlayed = true;
+            Enraged?.Invoke();
+        }
     }
 
     public Wave? TryFire(GameTime gameTime, Point target)
@@ -75,15 +96,15 @@ public sealed class Pinkie : Enemy
             return null;
 
         _timeUntilShot += WaveCooldown;
-        return new Wave(origin, Vector2.Normalize(direction) * WaveSpeed, WaveDamage);
+        return CreateWave(origin, Vector2.Normalize(direction), WaveSpeed, WaveDamage);
     }
 
-    public bool UpdateStomp(GameTime gameTime, Player player, Rectangle arena, ProjectileManager projectiles)
+    public PinkieStompPhase? UpdateStomp(GameTime gameTime, Player player, Rectangle arena, ProjectileManager projectiles)
     {
         if (IsDead)
         {
             _fallingSpikes.Clear();
-            return false;
+            return null;
         }
 
         float elapsed = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -96,60 +117,65 @@ public sealed class Pinkie : Enemy
         _fallingSpikes.RemoveAll(spike => spike.Bounds.Top >= arena.Bottom);
 
         if (player.IsDead)
-            return false;
+            return null;
 
-        if (_barrageTimeLeft > 0f)
+        if (_barrageTimeLeft > 0f || _spikeWavesRemaining > 0)
         {
-            float activeTime = MathF.Min(elapsed, _barrageTimeLeft);
-            _barrageTimeLeft -= activeTime;
-            _timeUntilRow -= activeTime;
-            while (_timeUntilRow <= 0f && (_barrageTimeLeft > 0f || _timeUntilRow < 0f))
+            if (_barrageTimeLeft > 0f)
             {
-                LaunchBarrageRow(projectiles);
-                _timeUntilRow += BarrageRowInterval;
+                float activeTime = MathF.Min(elapsed, _barrageTimeLeft);
+                _barrageTimeLeft -= activeTime;
+                _timeUntilBarrageRow -= activeTime;
+                while (_timeUntilBarrageRow <= 0f && (_barrageTimeLeft > 0f || _timeUntilBarrageRow < 0f))
+                {
+                    LaunchBarrageRow(projectiles);
+                    _timeUntilBarrageRow += BarrageRowInterval;
+                }
             }
-            return false;
-        }
 
-        if (_spikeWavesRemaining > 0)
-        {
-            _timeUntilRow -= elapsed;
-            while (_spikeWavesRemaining > 0 && _timeUntilRow <= 0f)
-                LaunchSpikeRow(arena);
+            if (_spikeWavesRemaining > 0)
+            {
+                _timeUntilSpikeRow -= elapsed;
+                while (_spikeWavesRemaining > 0 && _timeUntilSpikeRow <= 0f)
+                    LaunchSpikeRow(arena);
+            }
 
-            return false;
+            return null;
         }
 
         if (_stompWindupLeft > 0f)
         {
             _stompWindupLeft -= elapsed;
             if (_stompWindupLeft > 0f)
-                return false;
+                return null;
 
-            if (_nextStompIsBarrage)
+            if (_pendingPhase != PinkieStompPhase.Spikes)
             {
                 _barrageTimeLeft = BarrageDuration;
-                _timeUntilRow = BarrageRowInterval;
+                _timeUntilBarrageRow = BarrageRowInterval;
                 LaunchBarrageRow(projectiles);
             }
-            else
+
+            if (_pendingPhase != PinkieStompPhase.WaveBarrage)
             {
                 _spikeWavesRemaining = SpikeWaveCount;
-                _timeUntilRow = 0f;
+                _timeUntilSpikeRow = 0f;
                 LaunchSpikeRow(arena);
             }
 
             _nextStompIsBarrage = !_nextStompIsBarrage;
-            _timeUntilStomp = StompCooldown;
-            return false;
+            _timeUntilStomp = _pendingPhase == PinkieStompPhase.Combined ? StompCooldown : NormalStompRecovery;
+            return null;
         }
 
         _timeUntilStomp -= elapsed;
         if (_timeUntilStomp > 0f)
-            return false;
+            return null;
 
         _stompWindupLeft = StompWindup;
-        return true;
+        _pendingPhase = IsEnraged ? PinkieStompPhase.Combined
+            : _nextStompIsBarrage ? PinkieStompPhase.WaveBarrage : PinkieStompPhase.Spikes;
+        return _pendingPhase;
     }
 
     private void LaunchSpikeRow(Rectangle arena)
@@ -169,7 +195,9 @@ public sealed class Pinkie : Enemy
         }
 
         _spikeWavesRemaining--;
-        _timeUntilRow += SpikeRowInterval;
+        _timeUntilSpikeRow += SpikeRowInterval;
+        if (row == 0)
+            SpikeStomped?.Invoke();
     }
 
     private void LaunchBarrageRow(ProjectileManager projectiles)
@@ -178,8 +206,19 @@ public sealed class Pinkie : Enemy
         {
             float angle = MathHelper.ToRadians(degrees);
             Vector2 direction = new(-MathF.Cos(angle), MathF.Sin(angle));
-            projectiles.Add(new Wave(WaveOrigin, direction * BarrageWaveSpeed, BarrageWaveDamage, lifetime: 6f));
+            projectiles.Add(CreateWave(WaveOrigin, direction, BarrageWaveSpeed, BarrageWaveDamage, lifetime: 6f));
         }
+    }
+
+    private Wave CreateWave(Vector2 origin, Vector2 direction, float speed, int damage, float lifetime = 3f)
+    {
+        if (IsEnraged)
+        {
+            speed *= RageWaveSpeedMultiplier;
+            damage = (int)MathF.Ceiling(damage * RageDamageMultiplier);
+        }
+
+        return new Wave(origin, direction * speed, damage, lifetime);
     }
 
     private void SyncPosition()
@@ -202,9 +241,12 @@ public sealed class Pinkie : Enemy
         _timeUntilStomp = StompCooldown;
         _stompWindupLeft = 0f;
         _barrageTimeLeft = 0f;
-        _timeUntilRow = 0f;
+        _timeUntilBarrageRow = 0f;
+        _timeUntilSpikeRow = 0f;
         _spikeWavesRemaining = 0;
         _nextStompIsBarrage = false;
+        _pendingPhase = PinkieStompPhase.Spikes;
+        _rageRoarPlayed = false;
         _fallingSpikes.Clear();
         SyncPosition();
     }

@@ -31,6 +31,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Texture2D _spikeTexture = null!;
     private Texture2D _pinkieClawTexture = null!;
     private Texture2D _pinkieHealthFrame = null!;
+    private Texture2D _pinkieName = null!;
     private float _pinkieHealthFill = 1f;
     private float _pinkieDamageTrail = 1f;
     private float _pinkieDamageHold;
@@ -93,8 +94,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                "level_01.json"
-                //"boss_01.json"
+                //"level_01.json"
+                "boss_01.json"
             )
         );
 
@@ -141,6 +142,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
             "Content", "Sprites", "Pinkie", "health_frame.png")))
         {
             _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
+        }
+        using (var stream = TitleContainer.OpenStream(Path.Combine(
+            "Content", "Sprites", "Pinkie", "boss_name.png")))
+        {
+            _pinkieName = Texture2D.FromStream(GraphicsDevice, stream);
         }
 
         _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
@@ -206,9 +212,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
         }
 
-        _bossPlatformSpawner?.Update(gameTime, _player);
-
-        _level.UpdateMovingPlatforms(gameTime);
+        const double normalPinkiePlatformRate = 0.7;
+        GameTime platformTime = _level.Enemies.OfType<Pinkie>().Any(pinkie => !pinkie.IsEnraged)
+            ? new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime * normalPinkiePlatformRate)
+            : gameTime;
+        _bossPlatformSpawner?.Update(platformTime, _player);
+        _level.UpdateMovingPlatforms(platformTime);
             
         bool wasGrounded = _player.IsGrounded;
         _player.Update(gameTime, keyboard);
@@ -336,17 +345,19 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 }
 
                 SpriteAnimator pinkieAnimator = _enemyAnimators[pinkie];
-                bool enraged = pinkie.Health.Current <= pinkie.Health.Max / 2;
+                bool enraged = pinkie.IsEnraged;
                 pinkieAnimator.Update(gameTime);
 
-                if (pinkie.UpdateStomp(gameTime, _player, levelBounds, _projectileManager))
+                if (pinkie.UpdateStomp(gameTime, _player, levelBounds, _projectileManager) is { } phase)
                 {
+                    PlaySound(enraged ? "bark_demonic"
+                        : phase == PinkieStompPhase.Spikes ? "bark_spikes" : "bark_waves");
                     pinkieAnimator.Play(enraged ? "Enraged Stomp" : "Stomp", loop: false, restart: true);
                 }
                 else if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
                 {
                     _projectileManager.Add(wave);
-                    PlaySound("arrow-shot");
+                    PlaySound(enraged ? "bark_demonic" : "bark_waves");
                     pinkieAnimator.Play(enraged ? "Enraged Bark" : "Bark", loop: false, restart: true);
                 }
                 else if (!pinkieAnimator.IsPlayingOneShot)
@@ -421,7 +432,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
         base.Update(gameTime);
     }
 
-    private void PlaySound(string name) => _audio.PlayEffect(name, replaceExisting: false);
+    private void PlaySound(string name, float gain = 1f) =>
+        _audio.PlayEffect(name, replaceExisting: false, gain: gain);
 
     private void UpdateHunterShot(GameTime gameTime)
     {
@@ -836,7 +848,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
         int viewportWidth = GraphicsDevice.Viewport.Width;
         int frameWidth = Math.Min(540, viewportWidth / 2);
         int frameHeight = (int)MathF.Round(frameWidth * _pinkieHealthFrame.Height / (float)_pinkieHealthFrame.Width);
-        Rectangle frame = new((viewportWidth - frameWidth) / 2, 16, frameWidth, frameHeight);
+        const int nameScale = 3;
+        const int nameTop = 12;
+        int nameWidth = _pinkieName.Width * nameScale;
+        int nameHeight = _pinkieName.Height * nameScale;
+        Rectangle name = new((viewportWidth - nameWidth) / 2, nameTop, nameWidth, nameHeight);
+        Rectangle frame = new((viewportWidth - frameWidth) / 2, name.Bottom + 4, frameWidth, frameHeight);
         // Cover the frame's transparent opening, including its chamfered corners.
         int left = frame.X + frame.Width * 71 / 640;
         int top = frame.Y + frame.Height * 34 / 96;
@@ -847,6 +864,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         int trailWidth = (int)MathF.Round(track.Width * _pinkieDamageTrail);
 
         _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        _spriteBatch.Draw(_pinkieName, name, Color.White);
         _spriteBatch.Draw(_pixel, track, new Color(20, 24, 47));
         if (trailWidth > healthWidth)
         {
@@ -1110,8 +1128,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
             if (_level.ChaseMusic is not null && enemy is StationaryEnemy { SpriteName: "BearCub" })
                 enemy.Died += PlayCubDeathRoar;
 
-            if (enemy is Pinkie)
+            if (enemy is Pinkie pinkie)
             {
+                pinkie.SpikeStomped += () => PlaySound("pinkie-stomp", gain: 6f);
+                pinkie.Enraged += () => PlaySound("pinkie-rage-roar", gain: 5f);
                 SpriteAnimator pinkieAnimator = new() { FramesPerSecond = 12f };
                 foreach (string clip in new[] { "Idle", "Bark", "Stomp", "Enraged Idle", "Enraged Bark", "Enraged Stomp" })
                 {
@@ -1206,6 +1226,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     {
         _audio.Dispose();
         _checkpointTexture?.Dispose();
+        _pinkieName?.Dispose();
         _checkpointGlowTexture?.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;
