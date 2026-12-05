@@ -75,10 +75,10 @@ public sealed class GameSettings
 
     public bool Save()
     {
+        string temporary = FilePath + $".{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            string temporary = FilePath + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(this));
             File.Move(temporary, FilePath, overwrite: true);
             return true;
@@ -87,6 +87,17 @@ public sealed class GameSettings
         {
             System.Diagnostics.Debug.WriteLine(ex.Message);
             return false;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
         }
     }
 }

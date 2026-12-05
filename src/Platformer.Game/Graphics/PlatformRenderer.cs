@@ -120,49 +120,10 @@ public sealed class PlatformRenderer : IDisposable
             );
         }
 
-        const uint flipH = 0x80000000u;
-        const uint flipV = 0x40000000u;
-        const uint flipD = 0x20000000u;
-
-        if ((rawGid & flipD) != 0)
-        {
-            throw new NotSupportedException(
-                "Diagonal Tiled flips are not supported."
-            );
-        }
-
-        uint gid = rawGid & TiledMapData.GidMask;
-
-        TiledMapData.Tileset tileset = _map.GetTileset(gid);
-
-        uint localId = gid - tileset.FirstGid;
-
-        int column = (int)(localId % (uint)tileset.Columns);
-        int row = (int)(localId / (uint)tileset.Columns);
-
-        Rectangle source = new(
-            tileset.Margin +
-                column * (tileset.TileWidth + tileset.Spacing),
-            tileset.Margin +
-                row * (tileset.TileHeight + tileset.Spacing),
-            tileset.TileWidth,
-            tileset.TileHeight
-        );
-
-        SpriteEffects effects = SpriteEffects.None;
-
-        if ((rawGid & flipH) != 0)
-        {
-            effects |= SpriteEffects.FlipHorizontally;
-        }
-
-        if ((rawGid & flipV) != 0)
-        {
-            effects |= SpriteEffects.FlipVertically;
-        }
+        var (firstGid, source, effects) = TiledTileSprite.Resolve(_map, rawGid);
 
         batch.Draw(
-            _tilesetTextures[tileset.FirstGid],
+            _tilesetTextures[firstGid],
             position,
             source,
             Color.White,

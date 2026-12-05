@@ -108,47 +108,9 @@ public sealed class TiledMapRenderer : IDisposable
                     if (gid == 0)
                         continue;
 
-                    var tileset = _map.GetTileset(gid);
-
-                    uint localId = gid - tileset.FirstGid;
-
-                    int column = (int)(
-                        localId % (uint)tileset.Columns);
-
-                    int row = (int)(
-                        localId / (uint)tileset.Columns);
-
-                    Rectangle source = new(
-                        tileset.Margin +
-                            column * (tileset.TileWidth +
-                                      tileset.Spacing),
-                        tileset.Margin +
-                            row * (tileset.TileHeight +
-                                   tileset.Spacing),
-                        tileset.TileWidth,
-                        tileset.TileHeight
-                    );
-
-                    const uint flipH = 0x80000000u;
-                    const uint flipV = 0x40000000u;
-                    const uint flipD = 0x20000000u;
-
-                    if ((rawGid & flipD) != 0)
-                    {
-                        throw new NotSupportedException(
-                            "Diagonal tile flips are not yet supported.");
-                    }
-
-                    SpriteEffects effects = SpriteEffects.None;
-
-                    if ((rawGid & flipH) != 0)
-                        effects |= SpriteEffects.FlipHorizontally;
-
-                    if ((rawGid & flipV) != 0)
-                        effects |= SpriteEffects.FlipVertically;
-
+                    var (firstGid, source, effects) = TiledTileSprite.Resolve(_map, rawGid);
                     Vector2 destination = offset + new Vector2(x * _map.TileWidth, y * _map.TileHeight);
-                    Texture2D texture = _textures[tileset.FirstGid];
+                    Texture2D texture = _textures[firstGid];
 
                     batch.Draw(
                         texture,

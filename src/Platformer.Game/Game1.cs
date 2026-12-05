@@ -1,5 +1,4 @@
 ﻿using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Platformer.Game.Audio;
@@ -16,9 +15,10 @@ using Platformer.Game.Combat.Projectiles;
 using Platformer.Game.Entities.Enemies;
 using Platformer.Game.Checkpoints;
 using Platformer.Game.World.Transitions;
+using Platformer.Game.Gameplay;
 using Platformer.Game.Gameplay.Interactables;
+using Platformer.Game.Gameplay.Encounters;
 using Platformer.Game.World.Tiled;
-using Platformer.Game.World.Platforms.Spawning;
 using Platformer.Game.Entities.Enemies.Bosses;
 
 namespace Platformer.Game;
@@ -30,15 +30,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SpriteBatch _spriteBatch = null!;
     private Texture2D _pixel = null!;
     private Texture2D _spikeTexture = null!;
-    private Texture2D _pinkieClawTexture = null!;
-    private Texture2D _pinkieName = null!;
-    private Texture2D _pinkieHealthFrame = null!;
-    private float _pinkieHealthFill = 1f;
-    private float _pinkieDamageTrail = 1f;
-    private float _pinkieDamageHold;
-    private float _pinkieHealthTarget = 1f;
+    private SpriteAssets _spriteAssets = null!;
     private Texture2D _checkpointTexture = null!;
-    private Texture2D? _hunterTexture;
     private Texture2D _checkpointGlowTexture = null!;
     private static readonly Color HitFlashTint = new(255, 139, 54);
 
@@ -47,10 +40,6 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Camera2D _camera = null!;
     private TiledMapRenderer? _tiledRenderer;
     private PlatformRenderer? _platformRenderer;
-    private PlatformSpawner? _bossPlatformSpawner;
-    private bool _arenaPlatformsFrozen;
-    private LevelTransition? _bossExit;
-    private SoundEffectInstance? _victoryTrack;
     private readonly AudioSystem _audio = new(Path.Combine(AppContext.BaseDirectory, "Content", "Audio"));
 
     // Player
@@ -62,20 +51,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private SpriteAnimator _kixAnimator = null!;
 
     private readonly Dictionary<Enemy, SpriteAnimator> _enemyAnimators = new();
-    private readonly Dictionary<string, Texture2D[]> _animationCache = new();
 
     // Combat
     private Rifle _rifle = null!;
     private ProjectileManager _projectileManager = null!;
+    private PinkieEncounter _bossEncounter = null!;
+    private BearChaseEncounter _chaseEncounter = null!;
 
     // Death and respawning
     private const float RespawnDelay = 0.4f;
     private float _deathTimer;
-    private SoundEffectInstance? _cubRoar;
-    private bool _chaseMusicPlaying;
-    private MamaBear? _mamaBear;
-    private HunterShot? _hunterShot;
-    private SpriteAnimator _mamaBearAnimator = null!;
 
     // Input
     private KeyboardState _previousKeyboard;
@@ -101,8 +86,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                //"level_01.json"
-                "boss_01.json"
+                "level_01.json"
+                //"boss_01.json"
             )
         );
 
@@ -111,9 +96,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _player.Hurt += () => PlaySound("hit_8bit");
         _player.Died += () =>
         {
-            _mamaBear = null;
-            _hunterShot = null;
-            ResetChaseMusic();
+            _chaseEncounter.Reset();
             PlaySound("death_8bit");
         };
         _checkpointManager = new CheckpointManager(_level.SpawnPosition);
@@ -140,33 +123,18 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _checkpointGlowTexture = CreateCircleTexture(256, softEdge: true);
 
         _spikeTexture = CreateSpikeTexture(32, 32);
-        using (var stream = TitleContainer.OpenStream(Path.Combine(
-            "Content", "Sprites", "Pinkie", "falling_claw.png")))
-        {
-            _pinkieClawTexture = Texture2D.FromStream(GraphicsDevice, stream);
-        }
-        using (var stream = TitleContainer.OpenStream(Path.Combine(
-            "Content", "Sprites", "Pinkie", "boss_name.png")))
-        {
-            _pinkieName = Texture2D.FromStream(GraphicsDevice, stream);
-        }
-        using (var stream = TitleContainer.OpenStream(Path.Combine(
-            "Content", "Sprites", "Pinkie", "health_frame.png")))
-        {
-            _pinkieHealthFrame = Texture2D.FromStream(GraphicsDevice, stream);
-        }
-
+        _spriteAssets = new SpriteAssets(GraphicsDevice);
         _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
 
-        _kixAnimator.AddAnimation("Idle", LoadFrames("Kix", "Idle", "idle"));
-        _kixAnimator.AddAnimation("Run", LoadFrames("Kix", "Run", "run"));
-        _kixAnimator.AddAnimation("RunShoot", LoadFrames("Kix", "Run_Shoot", "run_shoot"));
-        _kixAnimator.AddAnimation("Jump", LoadFrames("Kix", "Jump", "jump", 8));
-        _kixAnimator.AddAnimation("Fall", LoadFrames("Kix", "Fall", "fall"));
-        _kixAnimator.AddAnimation("Land", LoadFrames("Kix", "Land", "land", 4));
-        _kixAnimator.AddAnimation("Shoot", LoadFrames("Kix", "Shoot", "shoot"));
-        _kixAnimator.AddAnimation("FallShoot", LoadFrames("Kix", "Fall_Shoot", "fall_shoot"));
-        _kixAnimator.AddAnimation("Death", LoadFrames("Kix", "Death", "death"));
+        _kixAnimator.AddAnimation("Idle", _spriteAssets.LoadFrames("Kix", "Idle", "idle"));
+        _kixAnimator.AddAnimation("Run", _spriteAssets.LoadFrames("Kix", "Run", "run"));
+        _kixAnimator.AddAnimation("RunShoot", _spriteAssets.LoadFrames("Kix", "Run_Shoot", "run_shoot"));
+        _kixAnimator.AddAnimation("Jump", _spriteAssets.LoadFrames("Kix", "Jump", "jump", 8));
+        _kixAnimator.AddAnimation("Fall", _spriteAssets.LoadFrames("Kix", "Fall", "fall"));
+        _kixAnimator.AddAnimation("Land", _spriteAssets.LoadFrames("Kix", "Land", "land", 4));
+        _kixAnimator.AddAnimation("Shoot", _spriteAssets.LoadFrames("Kix", "Shoot", "shoot"));
+        _kixAnimator.AddAnimation("FallShoot", _spriteAssets.LoadFrames("Kix", "Fall_Shoot", "fall_shoot"));
+        _kixAnimator.AddAnimation("Death", _spriteAssets.LoadFrames("Kix", "Death", "death"));
 
         _kixAnimator.Play("Idle");
         using (var stream = TitleContainer.OpenStream(Path.Combine("Content", "Sprites", "UI", "settings-font.png")))
@@ -176,7 +144,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _settingsMenu.ApplyAudio();
         }
         InitializeEnemies();
-        InitializePlatformSpawner();
+        InitializeEncounters();
         LoadWorldRenderers();
         _audio.PlayMusic(_level.Music);
     }
@@ -244,15 +212,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
         }
 
-        const double normalPinkiePlatformRate = 0.7;
-        GameTime platformTime = _level.Enemies.OfType<Pinkie>().Any(pinkie => !pinkie.IsEnraged)
-            ? new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime * normalPinkiePlatformRate)
-            : gameTime;
-        _bossPlatformSpawner?.Update(platformTime, _player);
-        _level.UpdateMovingPlatforms(platformTime);
-            
+        _bossEncounter.UpdatePlatforms(gameTime, _player);
+
         bool wasGrounded = _player.IsGrounded;
-        _player.Update(gameTime, keyboard, _settings);
+        bool IsHeld(GameAction action) => keyboard.IsKeyDown(_settings.KeyFor(action));
+        _player.Update(gameTime, new PlayerInput(IsHeld(GameAction.MoveLeft), IsHeld(GameAction.MoveRight),
+            IsHeld(GameAction.Drop), IsHeld(GameAction.Jump)));
 
         CollisionResolver.Move(_player, _level.Platforms, deltaTime);
 
@@ -359,45 +324,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         foreach (Enemy enemy in _level.Enemies)
         {
-            if (enemy is Pinkie pinkie)
+            if (enemy is Pinkie)
             {
-                if (pinkie.IsDead && !_arenaPlatformsFrozen)
-                {
-                    _level.StopMovingPlatforms();
-                    _bossPlatformSpawner?.Stop();
-                    _arenaPlatformsFrozen = true;
-                    CompletePinkieFight(pinkie);
-                }
-
-                pinkie.Update(gameTime);
-
-                if (!pinkie.IsDead &&
-                    pinkie.Hitbox.Intersects(_player.Hitbox))
-                {
-                    _player.Kill();
-                }
-
-                SpriteAnimator pinkieAnimator = _enemyAnimators[pinkie];
-                bool enraged = pinkie.IsEnraged;
-                pinkieAnimator.Update(gameTime);
-
-                if (pinkie.UpdateStomp(gameTime, _player, levelBounds, _projectileManager) is { } phase)
-                {
-                    PlaySound(enraged ? "bark_demonic"
-                        : phase == PinkieStompPhase.Spikes ? "bark_spikes" : "bark_waves");
-                    pinkieAnimator.Play(enraged ? "Enraged Stomp" : "Stomp", loop: false, restart: true);
-                }
-                else if (!_player.IsDead && pinkie.TryFire(gameTime, _player.Hitbox.Center) is Wave wave)
-                {
-                    _projectileManager.Add(wave);
-                    PlaySound(enraged ? "bark_demonic" : "bark_waves");
-                    pinkieAnimator.Play(enraged ? "Enraged Bark" : "Bark", loop: false, restart: true);
-                }
-                else if (!pinkieAnimator.IsPlayingOneShot)
-                {
-                    pinkieAnimator.Play(enraged ? "Enraged Idle" : "Idle");
-                }
-
+                _bossEncounter.Update(gameTime, _player, levelBounds);
                 continue;
             }
 
@@ -452,99 +381,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.Y
         );
 
-        if (!_player.IsDead)
-            UpdateHunterShot(gameTime);
-
-        if (!_player.IsDead && _mamaBear is { } mamaBear)
-        {
-            float viewBottom = _camera.Position.Y + GraphicsDevice.Viewport.Height;
-            mamaBear.Chase(gameTime, _player, viewBottom);
-            _mamaBearAnimator.Update(gameTime);
-        }
+        _chaseEncounter.Update(gameTime, viewport);
 
         base.Update(gameTime);
     }
 
     private void PlaySound(string name, float gain = 1f) =>
         _audio.PlayEffect(name, replaceExisting: false, gain: gain);
-
-    private void UpdateHunterShot(GameTime gameTime)
-    {
-        float seconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
-        if (_hunterShot is { } shot)
-        {
-            var hit = shot.Update(seconds, _player.Hitbox, _mamaBear?.Hitbox);
-            if (hit.Bear)
-            {
-                _mamaBear = null;
-                ResetChaseMusic();
-            }
-
-            if (!shot.IsActive)
-                _hunterShot = null;
-
-            if (hit.Player)
-                _player.Kill();
-
-            return;
-        }
-
-        if (_mamaBear is null || _hunterTexture is not { } texture)
-            return;
-
-        Vector2 view = _camera.Position;
-        Viewport viewport = GraphicsDevice.Viewport;
-        foreach (var (feet, topPelletTarget) in _level.Hunters)
-        {
-            Rectangle bounds = HunterBounds(texture, feet);
-            if (bounds.Left < view.X || bounds.Top < view.Y ||
-                bounds.Right > view.X + viewport.Width || bounds.Bottom > view.Y + viewport.Height)
-                continue;
-
-            Vector2 muzzle = feet + new Vector2(-62f, -67f);
-            _hunterShot = new HunterShot(muzzle, -Vector2.UnitX, topPelletTarget);
-            PlaySound("shot-1");
-            break;
-        }
-    }
-
-    private void PlayCubDeathRoar()
-    {
-        if (_player.IsDead || _cubRoar is { IsDisposed: false })
-            return;
-
-        _cubRoar = _audio.PlayEffect("bear-roar", replaceExisting: false, gain: 3f);
-        if (!_chaseMusicPlaying)
-        {
-            _audio.PlayMusic(_level.ChaseMusic);
-            _chaseMusicPlaying = true;
-        }
-
-        if (_mamaBear is null)
-        {
-            _camera.Update(_player.Center, _level.CameraBounds.X, _level.CameraBounds.Y);
-            _mamaBear = new MamaBear(_camera.Position.X, _player);
-            _mamaBearAnimator.Play("Run", restart: true);
-        }
-    }
-
-    private void StopCubRoar()
-    {
-        if (_cubRoar is { IsDisposed: false } roar)
-            roar.Stop();
-
-        _cubRoar = null;
-    }
-
-    private void ResetChaseMusic()
-    {
-        StopCubRoar();
-        if (_chaseMusicPlaying)
-        {
-            _audio.PlayMusic(_level.Music);
-            _chaseMusicPlaying = false;
-        }
-    }
 
     private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
     {
@@ -629,7 +472,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         foreach (LevelTransition transition in _level.LevelTransitions)
         {
-            if (transition == _bossExit || _level.TiledTransitions.Contains(transition))
+            if (transition == _bossEncounter.ExitPortal || _level.TiledTransitions.Contains(transition))
                 continue;
 
             _spriteBatch.Draw(
@@ -719,36 +562,20 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 Color.White);
         }
 
-        if (_hunterTexture is { } hunterTexture)
-        {
-            foreach (var (feet, _) in _level.Hunters)
-                _spriteBatch.Draw(hunterTexture, HunterBounds(hunterTexture, feet), Color.White);
-        }
+        _chaseEncounter.DrawHunter(_spriteBatch);
 
         foreach (Enemy enemy in _level.Enemies)
         {
             if (enemy.IsDead && !enemy.Health.IsFlashing)
                 continue;
 
-            Color tint = Color.Lerp(Color.White, HitFlashTint, enemy.Health.HitFlashStrength);
-            if (enemy is Pinkie pinkie)
+            if (enemy is Pinkie)
             {
-                foreach (FallingSpike spike in pinkie.FallingSpikes)
-                {
-                    _spriteBatch.Draw(_pinkieClawTexture, spike.Bounds, Color.White);
-                }
-
-                Texture2D pinkieFrame = _enemyAnimators[pinkie].CurrentFrame;
-                float scale = pinkie.Hitbox.Height / 144f;
-                const int cushionInset = 14;
-                Vector2 feet = pinkie.Position + new Vector2(pinkie.Width / 2f, pinkie.Height + cushionInset);
-                Vector2 anchor = new(pinkieFrame.Width / 2f, pinkieFrame.Height - 8);
-                _spriteBatch.Draw(pinkieFrame, feet, null, tint, 0f, anchor,
-                    scale, SpriteEffects.None, 0f);
-
+                _bossEncounter.DrawBoss(_spriteBatch, HitFlashTint);
                 continue;
             }
-            
+
+            Color tint = Color.Lerp(Color.White, HitFlashTint, enemy.Health.HitFlashStrength);
             SpriteAnimator animator = _enemyAnimators[enemy];
 
             Texture2D enemyFrame = animator.CurrentFrame;
@@ -781,15 +608,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             );
         }
 
-        if (_mamaBear is { } mamaBear)
-        {
-            Texture2D bearFrame = _mamaBearAnimator.CurrentFrame;
-            Vector2 feet = new(mamaBear.Position.X + mamaBear.Width / 2f,
-                mamaBear.Position.Y + mamaBear.Height);
-            Vector2 anchor = new(bearFrame.Width / 2f, bearFrame.Height - 2f);
-            SpriteEffects facing = mamaBear.FacingRight ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
-            _spriteBatch.Draw(bearFrame, feet, null, Color.White, 0f, anchor, 1f, facing, 0f);
-        }
+        _chaseEncounter.DrawBear(_spriteBatch);
 
         _projectileManager.Draw(_spriteBatch, _pixel);
 
@@ -846,21 +665,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         _tiledRenderer?.DrawCheckpointGlow(_spriteBatch, tileGlow);
-        if (_bossExit is { } bossExit)
-        {
-            Rectangle portal = bossExit.Bounds;
-            _spriteBatch.Draw(_checkpointTexture, portal, Color.MediumPurple);
-            portal.Inflate(-6, -7);
-            _spriteBatch.Draw(_checkpointTexture, portal, new Color(40, 24, 70));
-            _spriteBatch.Draw(_checkpointGlowTexture, portal, Color.Violet * (0.6f + 0.35f * pulse));
-        }
-        _hunterShot?.Draw(_spriteBatch, _pixel, _checkpointTexture);
+        _bossEncounter.DrawPortal(_spriteBatch, _checkpointTexture, _checkpointGlowTexture, pulse);
+        _chaseEncounter.DrawShot(_spriteBatch, _pixel, _checkpointTexture);
 
         _spriteBatch.End();
 
-        Pinkie? boss = _level.Enemies.OfType<Pinkie>().FirstOrDefault();
-        if (boss is not null)
-            DrawPinkieHealth(boss, (float)gameTime.ElapsedGameTime.TotalSeconds);
+        _bossEncounter.DrawHud(_spriteBatch, _pixel, viewportSize.X,
+            _settingsOpen ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds);
 
         if (_settingsOpen)
             _settingsMenu.Draw(_spriteBatch, _pixel, viewportSize);
@@ -868,117 +679,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         base.Draw(gameTime);
     }
 
-    private void DrawPinkieHealth(Pinkie boss, float elapsed)
-    {
-        float health = boss.Health.Current / (float)boss.Health.Max;
-        if (health > _pinkieHealthTarget)
-        {
-            _pinkieHealthFill = _pinkieDamageTrail = health;
-            _pinkieDamageHold = 0f;
-        }
-        else if (health < _pinkieHealthTarget)
-        {
-            _pinkieDamageHold = 0.22f;
-        }
-
-        _pinkieHealthTarget = health;
-        _pinkieHealthFill = EaseHealth(_pinkieHealthFill, health, elapsed, 22f);
-        float drainTime = MathF.Max(0f, elapsed - _pinkieDamageHold);
-        _pinkieDamageHold = MathF.Max(0f, _pinkieDamageHold - elapsed);
-        _pinkieDamageTrail = EaseHealth(_pinkieDamageTrail, health, drainTime, 5f);
-        if (boss.IsDead && _pinkieDamageTrail <= 0f)
-            return;
-
-        int viewportWidth = GraphicsDevice.Viewport.Width;
-        const int nameScale = 3;
-        const int nameplateTop = 32;
-        const int nameplatePadding = 5;
-        int nameWidth = _pinkieName.Width * nameScale;
-        int nameHeight = _pinkieName.Height * nameScale;
-        Rectangle name = new((viewportWidth - nameWidth) / 2, nameplateTop + nameplatePadding, nameWidth, nameHeight);
-        Rectangle nameplate = name;
-        nameplate.Inflate(10, nameplatePadding);
-
-        int frameWidth = Math.Min(456, viewportWidth / 2);
-        int frameHeight = (int)MathF.Round(frameWidth * _pinkieHealthFrame.Height / (float)_pinkieHealthFrame.Width);
-        Rectangle frame = new((viewportWidth - frameWidth) / 2, nameplate.Bottom + 8, frameWidth, frameHeight);
-        int left = frame.X + frame.Width * 71 / 640;
-        int top = frame.Y + frame.Height * 34 / 96;
-        int right = frame.X + (int)MathF.Ceiling(frame.Width * 568 / 640f);
-        int bottom = frame.Y + (int)MathF.Ceiling(frame.Height * 71 / 96f);
-        Rectangle track = new(left, top, right - left, bottom - top);
-        int healthWidth = (int)MathF.Round(track.Width * _pinkieHealthFill);
-        int trailWidth = (int)MathF.Round(track.Width * _pinkieDamageTrail);
-
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
-        _spriteBatch.Draw(_pixel, nameplate, new Color(112, 67, 89));
-        nameplate.Inflate(-2, -2);
-        _spriteBatch.Draw(_pixel, nameplate, new Color(24, 17, 30));
-        _spriteBatch.Draw(_pinkieName, name, Color.White);
-        _spriteBatch.Draw(_pixel, track, new Color(57, 34, 48));
-        if (trailWidth > healthWidth)
-        {
-            Rectangle damage = new(track.X + healthWidth, track.Y, trailWidth - healthWidth, track.Height);
-            _spriteBatch.Draw(_pixel, damage, new Color(249, 112, 29));
-            damage.Height = Math.Max(1, damage.Height / 3);
-            _spriteBatch.Draw(_pixel, damage, new Color(255, 207, 113));
-        }
-
-        if (healthWidth > 0)
-        {
-            Rectangle fill = new(track.X, track.Y, healthWidth, track.Height);
-            Color color = boss.IsEnraged
-                ? new Color(216, 52, 46)
-                : new Color(174, 39, 67);
-            _spriteBatch.Draw(_pixel, fill, color);
-            fill.Height = Math.Max(1, fill.Height / 4);
-            _spriteBatch.Draw(_pixel, fill, Color.Lerp(color, Color.PeachPuff, 0.35f));
-        }
-        _spriteBatch.Draw(_pinkieHealthFrame, frame, Color.White);
-        _spriteBatch.End();
-    }
-
-    private static float EaseHealth(float displayed, float target, float elapsed, float speed)
-    {
-        float next = MathHelper.Lerp(displayed, target, 1f - MathF.Exp(-speed * elapsed));
-        return MathF.Abs(next - target) < 0.001f ? target : next;
-    }
-
-
-    private void CompletePinkieFight(Pinkie pinkie)
-    {
-        _projectileManager.Clear();
-        _audio.StopMusic();
-        _victoryTrack = _audio.PlayEffect("victory", replaceExisting: false);
-
-        const int portalWidth = 64;
-        const int portalHeight = 96;
-        Rectangle bed = pinkie.BedBounds;
-        _bossExit = new LevelTransition(
-            new Rectangle(bed.Center.X - portalWidth / 2, bed.Top - portalHeight, portalWidth, portalHeight),
-            targetLevel: null);
-        _level.LevelTransitions.Add(_bossExit);
-    }
-
-    private void ClearBossVictory()
-    {
-        if (_victoryTrack is { IsDisposed: false } track)
-            track.Stop();
-        _victoryTrack = null;
-
-        if (_bossExit is { } exit)
-            _level.LevelTransitions.Remove(exit);
-        _bossExit = null;
-    }
-
     private void Respawn()
     {
-        _mamaBear = null;
-        _hunterShot = null;
-        ResetChaseMusic();
-        ClearBossVictory();
-        if (_level.Enemies.OfType<Pinkie>().Any())
-            _audio.PlayMusic(_level.Music);
+        _chaseEncounter.Reset();
         _checkpointManager.Respawn(_player);
 
         foreach (IPlatform platform in _level.Platforms)
@@ -989,15 +692,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
             }
         }
 
-        _bossPlatformSpawner?.Reset(_player);
-        _level.ResetMovingPlatforms();
-        _arenaPlatformsFrozen = false;
+        _bossEncounter.Reset(_player);
 
         foreach (Enemy enemy in _level.Enemies)
         {
-            enemy.Reset();
-            if (enemy is Pinkie)
-                _enemyAnimators[enemy].Play("Idle", restart: true);
+            if (enemy is not Pinkie)
+                enemy.Reset();
         }
 
         _projectileManager.Clear();
@@ -1015,32 +715,6 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.X,
             _level.CameraBounds.Y
         );
-    }
-
-    private Texture2D[] LoadFrames(
-        string character, 
-        string folder, 
-        string prefix,
-        int frameCount = 12)
-    {
-        Texture2D[] frames = new Texture2D[frameCount];
-
-        for (int i = 0; i < frames.Length; i++)
-        {
-            string path = Path.Combine(
-                "Content",
-                "Sprites",
-                character,
-                folder,
-                $"{prefix}_{i + 1:00}.png"
-            );
-
-            using var stream = TitleContainer.OpenStream(path);
-
-            frames[i] = Texture2D.FromStream(GraphicsDevice, stream);
-        }
-
-        return frames;
     }
 
     private Texture2D CreateSpikeTexture(int width, int height)
@@ -1128,15 +802,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
             filename
         );
 
-        ClearBossVictory();
-        _level = LevelLoader.Load(path);
-        _mamaBear = null;
-        _hunterShot = null;
-        StopCubRoar();
-        _chaseMusicPlaying = false;
+        Level nextLevel = LevelLoader.Load(path);
+        _bossEncounter.Dispose();
+        _chaseEncounter.Dispose();
+        _level = nextLevel;
         _audio.PlayMusic(_level.Music);
 
-        InitializePlatformSpawner();
+        InitializeEncounters();
 
         LoadWorldRenderers();
 
@@ -1179,53 +851,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return false;
     }
 
-    private Texture2D[] GetAnimationFrames(
-        string character,
-        string folder,
-        string prefix,
-        int frameCount = 12
-    )
-    {
-        string key = $"{character}/{folder}";
-
-        if (!_animationCache.TryGetValue(key, out var frames))
-        {
-            frames = LoadFrames(character, folder, prefix, frameCount);
-            _animationCache.Add(key, frames);
-        }
-        return frames;
-    }
-
     private void InitializeEnemies()
     {
         _enemyAnimators.Clear();
 
-        if (_level.ChaseMusic is not null)
-        {
-            _mamaBearAnimator = new SpriteAnimator { FramesPerSecond = 12f };
-            _mamaBearAnimator.AddAnimation("Run", GetAnimationFrames("MamaBear", "Run", "run", 6));
-        }
-
         foreach (Enemy enemy in _level.Enemies)
         {
-            if (_level.ChaseMusic is not null && enemy is StationaryEnemy { SpriteName: "BearCub" })
-                enemy.Died += PlayCubDeathRoar;
-
-            if (enemy is Pinkie pinkie)
-            {
-                pinkie.SpikeStomped += () => PlaySound("pinkie-stomp", gain: 6f);
-                pinkie.Enraged += () => PlaySound("pinkie-rage-roar", gain: 5f);
-                SpriteAnimator pinkieAnimator = new() { FramesPerSecond = 12f };
-                foreach (string clip in new[] { "Idle", "Bark", "Stomp", "Enraged Idle", "Enraged Bark", "Enraged Stomp" })
-                {
-                    string folder = clip.Replace(' ', '_');
-                    pinkieAnimator.AddAnimation(clip, GetAnimationFrames("Pinkie", folder, folder.ToLowerInvariant(), 6));
-                }
-
-                pinkieAnimator.Play("Idle");
-                _enemyAnimators.Add(enemy, pinkieAnimator);
+            if (enemy is Pinkie)
                 continue;
-            }
 
             if (string.IsNullOrWhiteSpace(enemy.SpriteName))
                 throw new InvalidOperationException(
@@ -1236,17 +869,17 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
             animator.AddAnimation(
                 "Idle",
-                GetAnimationFrames(enemy.SpriteName, "Idle", "idle")
+                _spriteAssets.LoadFrames(enemy.SpriteName, "Idle", "idle")
             );
 
             animator.AddAnimation(
                 "Fall",
-                GetAnimationFrames(enemy.SpriteName, "Fall", "fall")
+                _spriteAssets.LoadFrames(enemy.SpriteName, "Fall", "fall")
             );
 
             animator.AddAnimation(
                 "Death",
-                GetAnimationFrames(enemy.SpriteName, "Death", "death")
+                _spriteAssets.LoadFrames(enemy.SpriteName, "Death", "death")
             );
 
             animator.Play("Idle");
@@ -1255,15 +888,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
     }
 
-    private static Rectangle HunterBounds(Texture2D texture, Vector2 feet) =>
-        new((int)feet.X - texture.Width / 2, (int)feet.Y - texture.Height, texture.Width, texture.Height);
-
     private void LoadWorldRenderers()
     {
-        _hunterTexture = _level.Hunters.Count > 0
-            ? GetAnimationFrames("Hunter", "Idle", "idle", 1)[0]
-            : null;
-
         _platformRenderer?.Dispose();
         _platformRenderer = null;
 
@@ -1277,7 +903,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             )
         );
 
-        if (string.IsNullOrWhiteSpace(_level.TileMapPath))
+        if (_level.TileMap is not { } map)
         {
             _platformRenderer = new PlatformRenderer(
                 GraphicsDevice,
@@ -1286,10 +912,6 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
             return;
         }
-
-        TiledMapData map = TiledMapData.Load(
-            _level.TileMapPath
-        );
 
         _tiledRenderer = new TiledMapRenderer(
             GraphicsDevice,
@@ -1307,11 +929,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
     protected override void UnloadContent()
     {
+        _bossEncounter?.Dispose();
+        _chaseEncounter?.Dispose();
         _settingsMenu?.Dispose();
         _audio.Dispose();
         _checkpointTexture?.Dispose();
-        _pinkieName?.Dispose();
-        _pinkieHealthFrame?.Dispose();
+        _spriteAssets?.Dispose();
+        _pixel?.Dispose();
+        _spikeTexture?.Dispose();
+        _spriteBatch?.Dispose();
         _checkpointGlowTexture?.Dispose();
         _platformRenderer?.Dispose();
         _platformRenderer = null;
@@ -1322,42 +948,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
         base.UnloadContent();
     }
 
-    private void InitializePlatformSpawner()
+    private void InitializeEncounters()
     {
-        _bossPlatformSpawner = null;
-        _arenaPlatformsFrozen = false;
-
-        if (string.IsNullOrWhiteSpace(_level.PlatformSpawnPattern))
-            return;
-
-        if (_level.PlatformFactory is null)
-            throw new InvalidOperationException(
-                "Platform factory was not initialized.");
-
-        string patternName = _level.PlatformSpawnPattern!;
-
-        if (Path.GetFileNameWithoutExtension(patternName) != patternName ||
-            patternName is "." or "..")
-        {
-            throw new InvalidDataException(
-                $"Invalid platform spawn pattern: {patternName}");
-        }
-
-        string patternPath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Content",
-            "Platforms",
-            "Patterns",
-            patternName + ".json"
-        );
-
-        PlatformSpawnPattern pattern =
-            PlatformSpawnPatternLoader.Load(patternPath);
-
-        _bossPlatformSpawner = new PlatformSpawner(
-            _level.PlatformFactory,
-            _level,
-            pattern
-        );
+        _bossEncounter = new PinkieEncounter(_level, _level.Enemies.OfType<Pinkie>().FirstOrDefault(),
+            _audio, _projectileManager, _spriteAssets);
+        _chaseEncounter = new BearChaseEncounter(_level, _player, _camera, _audio, _spriteAssets);
     }
 }

@@ -5,6 +5,7 @@ using Platformer.Game.Gameplay.Interactables;
 using Platformer.Game.Hazards;
 using Platformer.Game.World.Transitions;
 using Platformer.Game.World.Platforms;
+using Platformer.Game.World.Tiled;
 using Platformer.Game.Entities;
 
 namespace Platformer.Game.World;
@@ -26,7 +27,8 @@ public class Level
     public List<LevelTransition> LevelTransitions { get; } = new();
     public List <JumpRestore> JumpRestores { get; } = new();
 
-    public string? TileMapPath { get; set; }
+    public string? TileMapPath { get; internal set; }
+    public TiledMapData? TileMap { get; internal set; }
     public string? Music { get; internal set; }
     public string? ChaseMusic { get; internal set; }
     public HashSet<IPlatform> TiledPlatforms { get; } = new();

@@ -75,6 +75,7 @@ public static class LevelLoader
             TiledMapData map = TiledMapData.Load(mapPath);
 
             level.TileMapPath = mapPath;
+            level.TileMap = map;
             level.CameraBounds = new Point(
                 Math.Min(data.Width, map.Width * map.TileWidth),
                 Math.Min(data.Height, map.Height * map.TileHeight));
