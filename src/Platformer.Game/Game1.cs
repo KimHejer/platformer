@@ -79,6 +79,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private readonly GameSettings _settings = GameSettings.Load();
     private SettingsMenu _settingsMenu = null!;
     private bool _settingsOpen;
+    private const float CursorChaseDelay = 2f;
+    private const float CursorChaseSpeed = 100f;
+    private const float CursorWarpRetryDelay = 0.08f;
+    private float _cursorIdleTime;
+    private Point? _lastMousePosition;
+    private Point? _pendingCursorWarp;
+    private float _cursorWarpWait;
+    private Vector2? _chaseCursor;
 
     /// <summary>Initializes a new <see cref="Game1"/> instance.</summary>
     public Game1()
@@ -98,6 +106,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         {
             _heldEventKeys.Clear();
             _pendingTriggerPresses = 0;
+            ResetChaseCursor();
         };
 
         Content.RootDirectory = "Content";
@@ -206,6 +215,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         {
             _settingsMenu.Open(Mouse.GetState());
             _settingsOpen = true;
+            ResetChaseCursor();
             return;
         }
 
@@ -226,6 +236,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         if (_player.IsDead)
         {
+            ResetChaseCursor();
             _kixAnimator.FramesPerSecond = 32f;
             _kixAnimator.Play("Death", loop: false);
             _kixAnimator.Update(gameTime);
@@ -405,8 +416,92 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
 
         _chaseEncounter.Update(gameTime, GameViewSize);
+        UpdateChaseCursor(Mouse.GetState().Position, deltaTime);
 
         base.Update(gameTime);
+    }
+
+    private void UpdateChaseCursor(Point mousePosition, float elapsed)
+    {
+        Point pointer = GameViewPointer(mousePosition);
+        if (!IsActive || _player.IsDead || !new Rectangle(Point.Zero, GameViewSize).Contains(pointer))
+        {
+            ResetChaseCursor();
+            return;
+        }
+
+        if (CursorTouchesPlayer(pointer))
+        {
+            _player.Kill();
+            ResetChaseCursor();
+            return;
+        }
+
+        if (_pendingCursorWarp is { } target)
+        {
+            if (mousePosition == target)
+            {
+                _lastMousePosition = mousePosition;
+            }
+            else if (mousePosition == _lastMousePosition)
+            {
+                // SDL can report the old position until it processes the warp.
+                _cursorWarpWait += elapsed;
+                if (_cursorWarpWait < CursorWarpRetryDelay)
+                    return;
+
+                _chaseCursor = pointer.ToVector2();
+            }
+
+            _pendingCursorWarp = null;
+            _cursorWarpWait = 0f;
+        }
+
+        if (_lastMousePosition != mousePosition)
+        {
+            _lastMousePosition = mousePosition;
+            _cursorIdleTime = 0f;
+            _chaseCursor = pointer.ToVector2();
+            return;
+        }
+
+        if (_cursorIdleTime < CursorChaseDelay)
+            _chaseCursor = pointer.ToVector2();
+
+        float chaseTime = Math.Clamp(_cursorIdleTime + elapsed - CursorChaseDelay, 0f, elapsed);
+        _cursorIdleTime = Math.Min(_cursorIdleTime + elapsed, CursorChaseDelay);
+        if (_cursorIdleTime < CursorChaseDelay || _chaseCursor is not { } cursor)
+            return;
+
+        Vector2 offset = _player.Center - _camera.Position - cursor;
+        float distance = offset.Length();
+        if (distance > 0f)
+            cursor += offset * Math.Min(1f, CursorChaseSpeed * chaseTime / distance);
+
+        _chaseCursor = Vector2.Clamp(cursor, Vector2.Zero, GameViewSize.ToVector2() - Vector2.One);
+        Point nextMousePosition = GameViewToMouse(_chaseCursor.Value);
+        if (nextMousePosition == mousePosition)
+            return;
+
+        _pendingCursorWarp = nextMousePosition;
+        Mouse.SetPosition(nextMousePosition.X, nextMousePosition.Y);
+        if (CursorTouchesPlayer(GameViewPointer(Mouse.GetState().Position)))
+        {
+            _player.Kill();
+            ResetChaseCursor();
+        }
+    }
+
+    private bool CursorTouchesPlayer(Point pointer) =>
+        _player.Hitbox.Contains((pointer.ToVector2() + _camera.Position).ToPoint());
+
+    private void ResetChaseCursor()
+    {
+        _cursorIdleTime = 0f;
+        _lastMousePosition = null;
+        _pendingCursorWarp = null;
+        _cursorWarpWait = 0f;
+        _chaseCursor = null;
     }
 
     private void PlaySound(string name, float gain = 1f) =>
@@ -813,8 +908,22 @@ public class Game1 : Microsoft.Xna.Framework.Game
             (int)MathF.Floor(y * GameViewSize.Y / destination.Height));
     }
 
+    private Point GameViewToMouse(Vector2 pointer)
+    {
+        Rectangle destination = GameViewDestination();
+        Rectangle client = Window.ClientBounds;
+        PresentationParameters backBuffer = GraphicsDevice.PresentationParameters;
+        float x = (destination.X + pointer.X * destination.Width / GameViewSize.X) *
+            client.Width / backBuffer.BackBufferWidth;
+        float y = (destination.Y + pointer.Y * destination.Height / GameViewSize.Y) *
+            client.Height / backBuffer.BackBufferHeight;
+        return new Point(Math.Clamp((int)MathF.Round(x), 0, client.Width - 1),
+            Math.Clamp((int)MathF.Round(y), 0, client.Height - 1));
+    }
+
     private void Respawn()
     {
+        ResetChaseCursor();
         _chaseEncounter.Reset();
         _checkpointManager.Respawn(_player);
 

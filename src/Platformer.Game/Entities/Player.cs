@@ -51,6 +51,10 @@ public class Player
 
     private float _invulnerabilityTimer = 0f;
     private const float InvulnerabilityDuration = 0.75f;
+    private static readonly TimeSpan RegenerationDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TimePerHealthPoint = TimeSpan.FromSeconds(0.1);
+    private TimeSpan _untilRegeneration = RegenerationDelay;
+    private TimeSpan _regenerationProgress;
 
     /// <summary>Gets the current rectangular hitbox in world space.</summary>
     public Rectangle Hitbox => new Rectangle(
@@ -78,6 +82,8 @@ public class Player
 
         if (IsDead)
             return;
+
+        RegenerateHealth(gameTime.ElapsedGameTime);
 
         float horizontalInput = 0f;
 
@@ -121,6 +127,22 @@ public class Player
 
         Velocity = Gravity.Apply(Velocity, deltaTime, gravityMultiplier);
 
+    }
+
+    private void RegenerateHealth(TimeSpan elapsed)
+    {
+        if (Health.Current == Health.Max)
+            return;
+
+        TimeSpan waiting = elapsed < _untilRegeneration ? elapsed : _untilRegeneration;
+        _untilRegeneration -= waiting;
+        _regenerationProgress += elapsed - waiting;
+        int points = (int)(_regenerationProgress.Ticks / TimePerHealthPoint.Ticks);
+        if (points == 0)
+            return;
+
+        Health.Heal(points);
+        _regenerationProgress -= points * TimePerHealthPoint;
     }
 
     private void Jump()
@@ -176,6 +198,11 @@ public class Player
             return;
         
         Health.TakeDamage(amount);
+        if (amount > 0)
+        {
+            _untilRegeneration = RegenerationDelay;
+            _regenerationProgress = TimeSpan.Zero;
+        }
 
         if (IsDead)
         {
@@ -206,6 +233,8 @@ public class Player
         Velocity = Vector2.Zero;
 
         Health.Reset();
+        _untilRegeneration = RegenerationDelay;
+        _regenerationProgress = TimeSpan.Zero;
 
         IsGrounded = false;
         WantsToDrop = false;
