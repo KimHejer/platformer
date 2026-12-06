@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Platformer.Game.Audio;
@@ -55,12 +55,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private bool _facingRight = true;
 
     // Animations
-    private SpriteAnimator _kixAnimator = null!;
+    private SpriteAnimator _playerAnimator = null!;
 
     private readonly Dictionary<Enemy, SpriteAnimator> _enemyAnimators = new();
 
     // Combat
     private Rifle _rifle = null!;
+    private Bow _bow = null!;
+    private PlayerSprites _playerSprites = null!;
+    private PlayerCharacter _character;
+    private bool IsHenny => _character == PlayerCharacter.Henny;
     private Texture2D _muzzleFlash = null!;
     private const float MuzzleFlashDuration = 0.055f;
     private float _muzzleFlashRemaining;
@@ -158,24 +162,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _spikeTexture = CreateSpikeTexture(32, 32);
         _spriteAssets = new SpriteAssets(GraphicsDevice);
         _rifle = new Rifle(_spriteAssets.Load(Path.Combine("Kix", "Effects", "bullet.png")));
+        _bow = new Bow(_spriteAssets.Load(Path.Combine("Henny", "Effects", "arrow.png")));
         _muzzleFlash = _spriteAssets.Load(Path.Combine("Kix", "Effects", "muzzle_flash.png"));
-        _kixAnimator = new SpriteAnimator { FramesPerSecond = 14f };
-
-        _kixAnimator.AddAnimation("Idle", _spriteAssets.LoadFrames("Kix", "Idle", "idle"));
-        _kixAnimator.AddAnimation("Run", _spriteAssets.LoadFrames("Kix", "Run", "run"));
-        _kixAnimator.AddAnimation("RunShoot", _spriteAssets.LoadFrames("Kix", "Run_Shoot", "run_shoot"));
-        _kixAnimator.AddAnimation("Jump", _spriteAssets.LoadFrames("Kix", "Jump", "jump", 8));
-        _kixAnimator.AddAnimation("Fall", _spriteAssets.LoadFrames("Kix", "Fall", "fall"));
-        _kixAnimator.AddAnimation("Land", _spriteAssets.LoadFrames("Kix", "Land", "land", 4));
-        _kixAnimator.AddAnimation("Shoot", _spriteAssets.LoadFrames("Kix", "Shoot", "shoot"));
-        _kixAnimator.AddAnimation("FallShoot", _spriteAssets.LoadFrames("Kix", "Fall_Shoot", "fall_shoot"));
-        _kixAnimator.AddAnimation("Death", _spriteAssets.LoadFrames("Kix", "Death", "death"));
-
-        _kixAnimator.Play("Idle");
+        _playerSprites = new PlayerSprites(_spriteAssets);
+        ApplyCharacter();
         using (var stream = TitleContainer.OpenStream(Path.Combine("Content", "Sprites", "UI", "settings-font.png")))
         {
             var font = Texture2D.FromStream(GraphicsDevice, stream, DefaultColorProcessors.PremultiplyAlpha);
-            _settingsMenu = new SettingsMenu(_settings, _audio, font, _kixAnimator.CurrentFrame);
+            _settingsMenu = new SettingsMenu(_settings, _audio, font,
+                _playerSprites.Portrait(PlayerCharacter.Kix), _playerSprites.Portrait(PlayerCharacter.Henny));
             _settingsMenu.ApplyAudio();
         }
         InitializeEnemies();
@@ -199,6 +194,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
             SettingsResult result = _settingsMenu.Update(keyboard, previous, mouse,
                 GameViewPointer(mouse.Position), GameViewSize);
             ApplyDisplay();
+            if (_character != _settings.Character)
+                ApplyCharacter();
             if (result != SettingsResult.StayOpen)
             {
                 _settingsMenu.ApplyAudio();
@@ -237,9 +234,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         if (_player.IsDead)
         {
             ResetChaseCursor();
-            _kixAnimator.FramesPerSecond = 32f;
-            _kixAnimator.Play("Death", loop: false);
-            _kixAnimator.Update(gameTime);
+            _playerAnimator.FramesPerSecond = IsHenny ? 12f : 32f;
+            _playerAnimator.Play("Death", loop: false);
+            _playerAnimator.Update(gameTime);
 
             _deathTimer += deltaTime;
 
@@ -307,13 +304,17 @@ public class Game1 : Microsoft.Xna.Framework.Game
         Keys modeKey = _settings.KeyFor(GameAction.ToggleFireMode);
         if (keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
         {
-            _rifle.ToggleFireMode();
+            if (IsHenny)
+                _bow.ToggleFireMode();
+            else
+                _rifle.ToggleFireMode();
+
             PlaySound("fire-mode-click", gain: 3f);
         }
 
         Keys shootKey = _settings.KeyFor(GameAction.Shoot);
         bool triggerHeld = keyboard.IsKeyDown(shootKey);
-        int shotsRequested = _rifle.IsAutomatic
+        int shotsRequested = IsHenny || _rifle.IsAutomatic
             ? (triggerHeld || triggerPresses > 0 ? 1 : 0)
             : triggerPresses;
         bool shooting = triggerHeld || shotsRequested > 0;
@@ -323,7 +324,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         else if (_player.Velocity.X < 0f)
             _facingRight = false;
 
-        UpdateKixAnimation(gameTime, wasGrounded, shooting);
+        UpdatePlayerAnimation(gameTime, wasGrounded, shooting);
 
         foreach (Spike spike in _level.Spikes)
         {
@@ -341,8 +342,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         _rifle.Update(gameTime);
+        _bow.Update(gameTime);
 
-        int shotsAvailable = Math.Min(shotsRequested, _rifle.RoundsRemaining);
+        int shotsAvailable = IsHenny ? shotsRequested : Math.Min(shotsRequested, _rifle.RoundsRemaining);
         for (int shot = 0; shot < shotsAvailable; shot++)
             TryShoot((float)(shotsAvailable - shot) / shotsAvailable);
 
@@ -517,49 +519,49 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private void OnGameplayKeyUp(object? sender, InputKeyEventArgs input) =>
         _heldEventKeys.Remove(input.Key);
 
-    private void UpdateKixAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
+    private void UpdatePlayerAnimation(GameTime gameTime, bool wasGrounded, bool shooting)
     {
-        _kixAnimator.Update(gameTime);
-        string current = _kixAnimator.CurrentAnimation;
+        _playerAnimator.Update(gameTime);
+        string current = _playerAnimator.CurrentAnimation;
 
         if (!_player.IsGrounded)
         {
             if (_player.Velocity.Y < 0f)
             {
-                _kixAnimator.Play("Jump", loop: false);
-                _kixAnimator.FramesPerSecond = 24f;
+                _playerAnimator.Play(IsHenny && shooting ? "FallShoot" : "Jump", loop: false);
+                _playerAnimator.FramesPerSecond = 24f;
             }
             else
             {
-                _kixAnimator.Play(shooting ? "FallShoot" : "Fall",
+                _playerAnimator.Play(shooting ? "FallShoot" : "Fall",
                     keepPhase: current is "Fall" or "FallShoot");
-                _kixAnimator.FramesPerSecond = 18f;
+                _playerAnimator.FramesPerSecond = 18f;
             }
             return;
         }
 
-        if (!shooting && (!wasGrounded || (current == "Land" && _kixAnimator.IsPlayingOneShot)))
+        if (!shooting && (!wasGrounded || (current == "Land" && _playerAnimator.IsPlayingOneShot)))
         {
-            _kixAnimator.Play("Land", loop: false, restart: !wasGrounded);
-            _kixAnimator.FramesPerSecond = 32f;
+            _playerAnimator.Play("Land", loop: false, restart: !wasGrounded);
+            _playerAnimator.FramesPerSecond = IsHenny ? 12f : 32f;
             return;
         }
 
         if (MathF.Abs(_player.Velocity.X) > 0.1f)
         {
-            _kixAnimator.Play(shooting ? "RunShoot" : "Run",
+            _playerAnimator.Play(shooting ? "RunShoot" : "Run",
                 keepPhase: current is "Run" or "RunShoot");
-            _kixAnimator.FramesPerSecond = 32f;
+            _playerAnimator.FramesPerSecond = IsHenny ? 12f : 32f;
         }
         else
         {
-            _kixAnimator.Play(shooting ? "Shoot" : "Idle");
-            _kixAnimator.FramesPerSecond = shooting ? 24f : 14f;
+            _playerAnimator.Play(shooting ? "Shoot" : "Idle");
+            _playerAnimator.FramesPerSecond = shooting ? 24f : 14f;
         }
     }
 
-    // All Kix frames share the same body center and ground line.
-    private const int KixGroundLine = 96;
+    // Character frames share the same body center and ground line.
+    private const int PlayerGroundLine = 96;
 
     // Barrel tips measured in the right-facing source frames, grouped by held pose.
     private static readonly Vector2[] StandingMuzzles = [new(130, 58.5f), new(129, 55.5f), new(131, 58.5f)];
@@ -567,13 +569,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private static readonly Vector2[] FallingMuzzles = [new(125, 52.5f), new(125, 56.5f), new(124, 61.5f), new(125, 56.5f)];
     private static readonly Vector2[] RisingMuzzles = [new(123, 56), new(121, 67.5f)];
 
-    private Vector2 KixSpritePosition(Texture2D frame) =>
-        new(_player.Center.X - frame.Width / 2f, _player.Position.Y + Player.Height - KixGroundLine);
+    private Vector2 PlayerSpritePosition(Texture2D frame) =>
+        new(_player.Center.X - frame.Width / 2f, _player.Position.Y + Player.Height - PlayerGroundLine);
 
     private Vector2? KixMuzzlePosition()
     {
-        int frameIndex = _kixAnimator.CurrentFrameIndex;
-        Vector2? muzzle = _kixAnimator.CurrentAnimation switch
+        int frameIndex = _playerAnimator.CurrentFrameIndex;
+        Vector2? muzzle = _playerAnimator.CurrentAnimation switch
         {
             "Shoot" => StandingMuzzles[frameIndex switch { >= 3 and <= 4 => 1, >= 5 and <= 7 => 2, _ => 0 }],
             "RunShoot" => RunningMuzzles[frameIndex / 3],
@@ -584,18 +586,41 @@ public class Game1 : Microsoft.Xna.Framework.Game
         if (muzzle is not { } point)
             return null;
 
-        Texture2D frame = _kixAnimator.CurrentFrame;
+        return PlayerWeaponPosition(point);
+    }
+
+    private Vector2 PlayerWeaponPosition(Vector2 point)
+    {
+        Texture2D frame = _playerAnimator.CurrentFrame;
         if (!_facingRight)
             point.X = frame.Width - point.X;
-        return KixSpritePosition(frame) + point;
+        return PlayerSpritePosition(frame) + point;
     }
 
     private void TryShoot(float firstStepFraction)
     {
+        Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
+        if (IsHenny)
+        {
+            Vector2 bowGrip = _playerAnimator.CurrentAnimation switch
+            {
+                "RunShoot" when _playerAnimator.CurrentFrameIndex is 0 or 2 => new(128, 55),
+                "RunShoot" when _playerAnimator.CurrentFrameIndex == 1 => new(126, 53),
+                "FallShoot" or "RunShoot" => new(127, 57),
+                _ => new(126, 55)
+            };
+            Vector2 release = PlayerWeaponPosition(bowGrip);
+            if (_bow.TryFire(release, direction) is { } arrow)
+            {
+                _projectileManager.Add(arrow);
+                PlaySound("arrow-release");
+            }
+            return;
+        }
+
         if (KixMuzzlePosition() is not { } muzzle)
             return;
 
-        Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
         if (_rifle.TryFire(muzzle, direction) is not Bullet bullet)
             return;
 
@@ -603,6 +628,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _projectileManager.Add(bullet);
         _muzzleFlashRemaining = MuzzleFlashDuration;
         PlaySound("shot-1");
+    }
+
+    private void ApplyCharacter()
+    {
+        _character = _settings.Character;
+        _playerAnimator = _playerSprites.Animator(_character);
+        _playerAnimator.Play(_player.IsDead ? "Death" : "Idle", loop: !_player.IsDead, restart: true);
+        _muzzleFlashRemaining = 0f;
     }
 
     /// <inheritdoc/>
@@ -775,9 +808,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _projectileManager.Draw(_spriteBatch, _pixel);
 
-        Texture2D frame = _kixAnimator.CurrentFrame;
+        Texture2D frame = _playerAnimator.CurrentFrame;
 
-        Vector2 spritePosition = KixSpritePosition(frame);
+        Vector2 spritePosition = PlayerSpritePosition(frame);
 
         SpriteEffects effects = _facingRight
             ? SpriteEffects.None
@@ -795,7 +828,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             0f
         );
 
-        if (!_player.IsDead && _muzzleFlashRemaining > 0f && KixMuzzlePosition() is { } muzzle)
+        if (!IsHenny && !_player.IsDead && _muzzleFlashRemaining > 0f && KixMuzzlePosition() is { } muzzle)
         {
             float visibleAmount = _muzzleFlashRemaining / MuzzleFlashDuration;
             Vector2 origin = new(_facingRight ? 1f : _muzzleFlash.Width - 1f, _muzzleFlash.Height / 2f);
@@ -816,8 +849,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             int left = (int)MathF.Round(_player.Center.X - width / 2f);
             int ammoTop = (int)MathF.Round(spritePosition.Y) + 2;
             int healthTop = ammoTop - HealthBarRenderer.BarHeight - 2;
-            AmmoBarRenderer.Draw(_spriteBatch, _pixel, new Point(left, ammoTop),
-                _rifle.RoundsRemaining, Rifle.MagazineCapacity);
+            if (!IsHenny)
+                AmmoBarRenderer.Draw(_spriteBatch, _pixel, new Point(left, ammoTop),
+                    _rifle.RoundsRemaining, Rifle.MagazineCapacity);
             HealthBarRenderer.DrawAt(_spriteBatch, _pixel,
                 new Rectangle(left, healthTop, width, HealthBarRenderer.BarHeight),
                 _player.Health.Current, _player.Health.Max);
@@ -946,12 +980,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _projectileManager.Clear();
 
         _rifle.Reset();
+        _bow.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
         _facingRight = true;
 
-        _kixAnimator.Play("Idle", restart: true);
+        _playerAnimator.Play("Idle", restart: true);
 
         _camera.Reset();
         _camera.Update(
@@ -1064,12 +1099,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _projectileManager.Clear();
         _rifle.Reset();
+        _bow.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
         _facingRight = true;
 
-        _kixAnimator.Play("Idle", restart: true);
+        _playerAnimator.Play("Idle", restart: true);
         
         _camera.Reset();
         _camera.Update(

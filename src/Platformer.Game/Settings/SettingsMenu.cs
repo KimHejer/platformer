@@ -21,7 +21,9 @@ public enum SettingsResult
 /// <param name="audio">The mixer used for live previews.</param>
 /// <param name="font">The font atlas owned by the menu.</param>
 /// <param name="portrait">The shared Kix sprite.</param>
-public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font, Texture2D portrait) : IDisposable
+/// <param name="hennyPortrait">The shared Henny sprite.</param>
+public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font, Texture2D portrait,
+    Texture2D hennyPortrait) : IDisposable
 {
     private const int Width = 710;
     private const int Height = 480;
@@ -42,6 +44,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private static readonly Rectangle AudioTab = new(25, 98, 190, 36);
     private static readonly Rectangle ControlsTab = new(25, 144, 190, 36);
     private static readonly Rectangle DisplayTab = new(25, 190, 190, 36);
+    private static readonly Rectangle CharacterTab = new(25, 334, 190, 33);
     private static readonly Rectangle ResumeButton = new(25, 373, 190, 36);
     private static readonly Rectangle QuitButton = new(25, 421, 190, 36);
     private static readonly Rectangle RestoreButton = new(349, 407, 202, 39);
@@ -55,7 +58,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private static readonly Color Focus = new(47, 63, 70);
     private static readonly Color Gold = new(237, 175, 105);
 
-    private enum Category { Audio, Controls, Display }
+    private enum Category { Audio, Controls, Display, Character }
     private Category _category;
     private int _selected;
     private int? _dragging;
@@ -72,6 +75,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     {
         Category.Controls => Actions.Length,
         Category.Display => 2,
+        Category.Character => 1,
         _ => AudioLabels.Length
     };
 
@@ -91,7 +95,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             EffectsVolume = settings.EffectsVolume,
             Bindings = new(settings.Bindings),
             Fullscreen = settings.Fullscreen,
-            Scaling = settings.Scaling
+            Scaling = settings.Scaling,
+            Character = settings.Character
         };
     }
 
@@ -137,6 +142,11 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         }
         if (clicked && ResumeButton.Contains(pointer))
             return SettingsResult.Resume;
+        if (clicked && CharacterTab.Contains(pointer))
+        {
+            SelectCategory(Category.Character);
+            return SettingsResult.StayOpen;
+        }
         if (clicked && (AudioTab.Contains(pointer) || ControlsTab.Contains(pointer) || DisplayTab.Contains(pointer)))
         {
             SelectCategory(DisplayTab.Contains(pointer) ? Category.Display :
@@ -181,6 +191,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             {
                 Category.Audio => Category.Controls,
                 Category.Controls => Category.Display,
+                Category.Display => Category.Character,
                 _ => Category.Audio
             });
 
@@ -202,6 +213,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                     BeginBinding();
                 else if (_category == Category.Display)
                     ChangeDisplay(row, 1);
+                else if (_category == Category.Character)
+                    SwitchCharacter();
                 else if (pointer.X >= Slider(row).Left - 8)
                     _dragging = row;
                 break;
@@ -224,6 +237,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             {
                 if (_category == Category.Display)
                     ChangeDisplay(_selected, step);
+                else if (_category == Category.Character)
+                    SwitchCharacter();
                 else
                     SetVolume(_selected, GetVolume(_selected) + step * 0.01f);
             }
@@ -244,6 +259,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             BeginBinding();
         else if (_category == Category.Display)
             ChangeDisplay(_selected, 1);
+        else if (_category == Category.Character)
+            SwitchCharacter();
         return SettingsResult.StayOpen;
     }
 
@@ -283,6 +300,12 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         }
     }
 
+    private void SwitchCharacter()
+    {
+        _notice = null;
+        _draft.Character = _draft.Character == PlayerCharacter.Kix ? PlayerCharacter.Henny : PlayerCharacter.Kix;
+    }
+
     private float GetVolume(int row) => row switch
     {
         0 => _draft.MasterVolume,
@@ -308,6 +331,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         var defaults = new GameSettings();
         if (_category == Category.Controls)
             _draft.Bindings = defaults.Bindings;
+        else if (_category == Category.Character)
+            _draft.Character = defaults.Character;
         else if (_category == Category.Display)
         {
             _draft.Fullscreen = defaults.Fullscreen;
@@ -329,6 +354,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         _binding = null;
         if (_category == Category.Controls)
             settings.Bindings = new(_draft.Bindings);
+        else if (_category == Category.Character)
+            settings.Character = _draft.Character;
         else if (_category == Category.Display)
         {
             settings.Fullscreen = _draft.Fullscreen;
@@ -366,13 +393,15 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         Button(AudioTab, "Audio", _category == Category.Audio);
         Button(ControlsTab, "Key bindings", _category == Category.Controls);
         Button(DisplayTab, "Display", _category == Category.Display);
+        Button(CharacterTab, "Character", _category == Category.Character);
 
         // Use the game's idle sprite in a small framed portrait.
-        batch.Draw(pixel, new Rectangle(60, 231, 120, 128), new Color(72, 58, 64));
-        batch.Draw(pixel, new Rectangle(64, 235, 112, 120), new Color(25, 39, 54));
-        batch.Draw(pixel, new Rectangle(71, 250, 98, 98), new Color(32, 56, 68));
-        batch.Draw(pixel, new Rectangle(76, 336, 88, 7), new Color(18, 30, 43));
-        batch.Draw(portrait, new Rectangle(78, 259, 84, 78), new Rectangle(54, 19, 84, 78), Color.White);
+        batch.Draw(pixel, new Rectangle(60, 231, 120, 100), new Color(72, 58, 64));
+        batch.Draw(pixel, new Rectangle(64, 235, 112, 92), new Color(25, 39, 54));
+        batch.Draw(pixel, new Rectangle(71, 238, 98, 86), new Color(32, 56, 68));
+        batch.Draw(pixel, new Rectangle(76, 318, 88, 6), new Color(18, 30, 43));
+        Texture2D selectedPortrait = _draft.Character == PlayerCharacter.Henny ? hennyPortrait : portrait;
+        batch.Draw(selectedPortrait, new Rectangle(78, 238, 84, 84), new Rectangle(54, 13, 84, 84), Color.White);
 
         for (int row = 0; row < RowCount; row++)
         {
@@ -393,6 +422,15 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                 int labelTop = bounds.Center.Y - FontHeight / 2;
                 DrawText(batch, label, bounds.Left + 10, labelTop, Color.White);
                 DrawText(batch, value, bounds.Right - 10 - value.Length * FontWidth, labelTop, Accent);
+            }
+            else if (_category == Category.Character)
+            {
+                string value = _draft.Character.ToString();
+                int labelTop = bounds.Center.Y - FontHeight / 2;
+                DrawText(batch, "Switch character", bounds.Left + 10, labelTop, Color.White);
+                DrawText(batch, value, bounds.Right - 10 - value.Length * FontWidth, labelTop, Accent);
+                DrawText(batch, _draft.Character == PlayerCharacter.Henny ? "Weapon  Bow" : "Weapon  Rifle",
+                    bounds.Left + 10, bounds.Bottom + 16, Muted);
             }
             else
             {

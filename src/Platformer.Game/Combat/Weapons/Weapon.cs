@@ -8,9 +8,9 @@ namespace Platformer.Game.Combat.Weapons;
 public abstract class Weapon
 {
     /// <summary>Gets the maximum number of shots per second.</summary>
-    public float FireRate { get; }
+    public virtual float FireRate { get; }
     /// <summary>Gets the damage applied to a target.</summary>
-    public int Damage { get; }
+    public virtual int Damage { get; }
 
     private float _cooldown;
 

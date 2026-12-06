@@ -40,6 +40,12 @@ public class ProjectileManager
                 continue;
             }
 
+            if (projectile is Arrow arrow)
+            {
+                UpdateArrow(arrow, gameTime, platforms, spikes, enemies, levelBounds);
+                continue;
+            }
+
             projectile.Update(gameTime);
             if (!levelBounds.Intersects(projectile.Hitbox) ||
                 TouchesTerrain(projectile.Hitbox, platforms, spikes))
@@ -64,6 +70,47 @@ public class ProjectileManager
         }
 
         _projectiles.RemoveAll(p => !p.IsActive);
+    }
+
+    private void UpdateArrow(Arrow arrow, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
+        IReadOnlyList<Spike> spikes, IReadOnlyList<Enemy> enemies, Rectangle levelBounds)
+    {
+        float distance = arrow.Velocity.Length() * (float)gameTime.ElapsedGameTime.TotalSeconds;
+        int steps = Math.Max(1, (int)MathF.Ceiling(distance / 2f));
+        var stepTime = new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime / steps);
+        for (int step = 0; step <= steps && arrow.IsActive; step++)
+        {
+            if (step > 0)
+                arrow.Update(stepTime);
+
+            if (!levelBounds.Intersects(arrow.Hitbox) || TouchesTerrain(arrow.Hitbox, platforms, spikes))
+            {
+                arrow.OnCollision();
+                break;
+            }
+
+            // Resolve overlapping targets in flight order, regardless of map object order.
+            while (arrow.IsActive)
+            {
+                Enemy? target = null;
+                foreach (Enemy enemy in enemies)
+                {
+                    if (enemy.IsDead || !arrow.Hitbox.Intersects(enemy.Hitbox))
+                        continue;
+
+                    if (target is null || (arrow.Velocity.X >= 0f
+                            ? enemy.Hitbox.Left < target.Hitbox.Left
+                            : enemy.Hitbox.Right > target.Hitbox.Right))
+                        target = enemy;
+                }
+
+                if (target is null)
+                    break;
+
+                arrow.Hit(target);
+                EnemyHit?.Invoke();
+            }
+        }
     }
 
     private static void UpdateWave(

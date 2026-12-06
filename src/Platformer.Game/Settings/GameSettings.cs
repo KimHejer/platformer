@@ -20,7 +20,7 @@ public enum GameAction
     Reset,
     /// <summary>Open the settings menu.</summary>
     Settings,
-    /// <summary>Switch between automatic and semi-automatic firing.</summary>
+    /// <summary>Switch between the equipped weapon's firing modes.</summary>
     ToggleFireMode
 }
 
@@ -33,6 +33,15 @@ public enum DisplayScaling
     Fit,
     /// <summary>Uses the entire window.</summary>
     Fill
+}
+
+/// <summary>Identifies the playable character and their equipment.</summary>
+public enum PlayerCharacter
+{
+    /// <summary>The rifle-wielding character.</summary>
+    Kix,
+    /// <summary>The bow-wielding character.</summary>
+    Henny
 }
 
 /// <summary>Stores and persists audio, controls, and display preferences.</summary>
@@ -52,6 +61,8 @@ public sealed class GameSettings
     public bool Fullscreen { get; set; }
     /// <summary>Gets or sets the viewport scaling policy.</summary>
     public DisplayScaling Scaling { get; set; }
+    /// <summary>Gets or sets the selected character.</summary>
+    public PlayerCharacter Character { get; set; }
     /// <summary>Gets or sets the key assigned to each gameplay action.</summary>
     public Dictionary<GameAction, Keys> Bindings { get; set; } = new()
     {
@@ -109,6 +120,8 @@ public sealed class GameSettings
             saved.EffectsVolume = Math.Clamp(saved.EffectsVolume, 0f, 1f);
             if (!Enum.IsDefined(saved.Scaling))
                 saved.Scaling = defaults.Scaling;
+            if (!Enum.IsDefined(saved.Character))
+                saved.Character = defaults.Character;
             return saved;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
