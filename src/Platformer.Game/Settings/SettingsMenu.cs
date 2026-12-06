@@ -434,6 +434,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                 {
                     PlayerCharacter.Henny => "Bow",
                     PlayerCharacter.Mazo => "Double barrel",
+                    PlayerCharacter.Mathilej => "Water gun",
                     _ => "Rifle"
                 };
                 DrawText(batch, $"Weapon  {weapon}",

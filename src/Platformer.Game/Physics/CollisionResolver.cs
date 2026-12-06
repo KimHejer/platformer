@@ -33,8 +33,9 @@ public static class CollisionResolver
         float requestedMoveX = velocity.X * deltaTime + carry.X;
         float moveX = requestedMoveX;
 
-        foreach (IPlatform platform in platforms)
+        for (int i = 0; i < platforms.Count && moveX != 0f; i++)
         {
+            IPlatform platform = platforms[i];
             if (platform.IsOneWay)
                 continue;
 
@@ -89,8 +90,9 @@ public static class CollisionResolver
         IPlatform? landingPlatform = null;
         bool grounded = false;
 
-        foreach (IPlatform platform in platforms)
+        for (int i = 0; i < platforms.Count; i++)
         {
+            IPlatform platform = platforms[i];
             if (platform.IsOneWay && player.WantsToDrop)
                 continue;
 
@@ -207,8 +209,11 @@ public static class CollisionResolver
 
         if (moveY > 0f)
         {
-            foreach (IPlatform platform in platforms)
+            float enemyBottom = position.Y + enemy.Height;
+            float enemyRight = position.X + enemy.Width;
+            for (int i = 0; i < platforms.Count && moveY > 0f; i++)
             {
+                IPlatform platform = platforms[i];
                 if (platform is BrittlePlatform brittle && !brittle.IsActive)
                     continue;
                 
@@ -216,13 +221,11 @@ public static class CollisionResolver
 
                 bool horizontalOverlap =
                     position.X < bounds.Right &&
-                    position.X + enemy.Width > bounds.Left;
+                    enemyRight > bounds.Left;
 
                 if (!horizontalOverlap)
                     continue;
                 
-                float enemyBottom = position.Y + enemy.Height;
-
                 if (enemyBottom <= bounds.Top &&
                     enemyBottom + moveY >= bounds.Top)
                 {

@@ -13,6 +13,8 @@ namespace Platformer.Game.Combat;
 public class ProjectileManager
 {
     private readonly List<Projectile> _projectiles = new();
+    private readonly List<IPlatform> _wavePlatforms = new();
+    private readonly List<Spike> _waveSpikes = new();
     /// <summary>Occurs when a projectile hits an enemy.</summary>
     public event Action? EnemyHit;
 
@@ -39,6 +41,12 @@ public class ProjectileManager
             if (projectile is Wave wave)
             {
                 UpdateWave(wave, gameTime, platforms, spikes, player);
+                continue;
+            }
+
+            if (projectile is WaterStream water)
+            {
+                UpdateWaterStream(water, gameTime, platforms, spikes, enemies, levelBounds);
                 continue;
             }
 
@@ -72,6 +80,77 @@ public class ProjectileManager
         }
 
         _projectiles.RemoveAll(p => !p.IsActive);
+    }
+
+    private void UpdateWaterStream(WaterStream water, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
+        IReadOnlyList<Spike> spikes, IReadOnlyList<Enemy> enemies, Rectangle levelBounds)
+    {
+        Rectangle start = water.Hitbox;
+        // Check the nozzle on the emission frame before the segment starts moving.
+        if (!water.IsNew)
+            water.Update(gameTime);
+        water.IsNew = false;
+
+        Rectangle end = water.Hitbox;
+        Rectangle sweep = Rectangle.Union(start, end);
+        bool right = water.Velocity.X > 0f;
+        int blockedAt = int.MaxValue;
+        for (int i = 0; i < platforms.Count; i++)
+        {
+            IPlatform platform = platforms[i];
+            Rectangle bounds = platform.Bounds;
+            if (!platform.IsOneWay && sweep.Intersects(bounds))
+                blockedAt = Math.Min(blockedAt, ImpactDistance(bounds));
+        }
+
+        for (int i = 0; i < spikes.Count && blockedAt != 0; i++)
+        {
+            Spike spike = spikes[i];
+            if (!sweep.Intersects(spike.Bounds) || !spike.Touches(sweep))
+                continue;
+
+            // Find the first contact with the triangle only after its bounds pass the broad check.
+            int low = 0;
+            int high = Math.Min(sweep.Width - start.Width, blockedAt);
+            while (low < high)
+            {
+                int mid = (low + high) / 2;
+                Rectangle partial = new(right ? start.X : start.X - mid, start.Y, start.Width + mid, start.Height);
+                if (spike.Touches(partial))
+                    high = mid;
+                else
+                    low = mid + 1;
+            }
+            blockedAt = Math.Min(blockedAt, low);
+        }
+
+        Enemy? target = null;
+        int nearest = blockedAt;
+        for (int i = 0; i < enemies.Count && nearest != 0; i++)
+        {
+            Enemy enemy = enemies[i];
+            Rectangle bounds = enemy.Hitbox;
+            if (enemy.IsDead || !sweep.Intersects(bounds))
+                continue;
+
+            int distance = ImpactDistance(bounds);
+            if (distance < nearest)
+            {
+                nearest = distance;
+                target = enemy;
+            }
+        }
+
+        if (target is not null && water.Damage > 0)
+        {
+            target.TakeDamage(water.Damage);
+            EnemyHit?.Invoke();
+        }
+        if (target is not null || blockedAt != int.MaxValue || !levelBounds.Intersects(end))
+            water.OnCollision();
+
+        int ImpactDistance(Rectangle bounds) =>
+            Math.Max(0, right ? bounds.Left - start.Right + 1 : start.Left - bounds.Right + 1);
     }
 
     private void UpdateTracedProjectile(Projectile projectile, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
@@ -113,10 +192,12 @@ public class ProjectileManager
                     arrow.Hit(target);
                 else
                 {
-                    target.TakeDamage(projectile.Damage);
+                    if (projectile.Damage > 0)
+                        target.TakeDamage(projectile.Damage);
                     projectile.OnCollision();
                 }
-                EnemyHit?.Invoke();
+                if (projectile.Damage > 0 || projectile is Arrow)
+                    EnemyHit?.Invoke();
             }
 
             if (projectile is ShotgunShell { IsActive: true, ReadyToSplit: true } shell)
@@ -133,7 +214,7 @@ public class ProjectileManager
         }
     }
 
-    private static void UpdateWave(
+    private void UpdateWave(
         Wave wave,
         GameTime gameTime,
         IReadOnlyList<IPlatform> platforms,
@@ -146,10 +227,27 @@ public class ProjectileManager
         int steps = Math.Max(1, (int)MathF.Ceiling(distance));
         var stepTime = new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime / steps);
 
+        Vector2 end = wave.Position + wave.Velocity * (float)gameTime.ElapsedGameTime.TotalSeconds;
+        Rectangle sweep = Rectangle.Union(wave.Hitbox, new Rectangle((int)end.X, (int)end.Y, wave.Width, wave.Height));
+        // Leave room for rounding across repeated substeps.
+        sweep.Inflate(1, 1);
+        for (int i = 0; i < platforms.Count; i++)
+        {
+            IPlatform platform = platforms[i];
+            if (!platform.IsOneWay && sweep.Intersects(platform.Bounds))
+                _wavePlatforms.Add(platform);
+        }
+        for (int i = 0; i < spikes.Count; i++)
+        {
+            Spike spike = spikes[i];
+            if (spike.MayTouch(sweep))
+                _waveSpikes.Add(spike);
+        }
+
         for (int step = 0; step < steps && wave.IsActive; step++)
         {
             wave.Update(stepTime);
-            bool blocked = TouchesTerrain(wave.Hitbox, platforms, spikes, wave);
+            bool blocked = TouchesTerrain(wave.Hitbox, _wavePlatforms, _waveSpikes, wave);
             int damage = wave.ResolveHit(player.Hitbox, blocked);
             if (damage > 0)
                 player.TakeDamage(damage);
@@ -157,6 +255,9 @@ public class ProjectileManager
             if (blocked)
                 wave.OnCollision();
         }
+
+        _wavePlatforms.Clear();
+        _waveSpikes.Clear();
     }
 
     private static bool TouchesTerrain(
@@ -166,14 +267,16 @@ public class ProjectileManager
         Wave? wave = null
     )
     {
-        foreach (IPlatform platform in platforms)
+        for (int i = 0; i < platforms.Count; i++)
         {
+            IPlatform platform = platforms[i];
             if (!platform.IsOneWay && (wave?.Touches(platform.Bounds) ?? hitbox.Intersects(platform.Bounds)))
                 return true;
         }
 
-        foreach (Spike spike in spikes)
+        for (int i = 0; i < spikes.Count; i++)
         {
+            Spike spike = spikes[i];
             if (wave?.Touches(spike) ?? spike.Touches(hitbox))
                 return true;
         }

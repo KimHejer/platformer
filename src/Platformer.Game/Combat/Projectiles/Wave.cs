@@ -12,8 +12,12 @@ public sealed class Wave : Projectile
     private const int RimThickness = 6;
     private static readonly Color WaveRed = new(186, 38, 64);
     private static readonly Color WaveHighlight = new(255, 157, 111);
+    private static readonly Rectangle[] RightShape = CreateShape(horizontal: true, positive: true);
+    private static readonly Rectangle[] LeftShape = CreateShape(horizontal: true, positive: false);
+    private static readonly Rectangle[] DownShape = CreateShape(horizontal: false, positive: true);
+    private static readonly Rectangle[] UpShape = CreateShape(horizontal: false, positive: false);
+    private static readonly int ShapeArea = RightShape.Sum(strip => strip.Width * strip.Height);
     private readonly Rectangle[] _shape;
-    private readonly int _shapeArea;
     private readonly bool _horizontal;
     private readonly bool _positive;
     private float _remainingLifetime;
@@ -33,8 +37,9 @@ public sealed class Wave : Projectile
         _remainingLifetime = lifetime;
         _horizontal = travelsMostlyHorizontally;
         _positive = (_horizontal ? velocity.X : velocity.Y) >= 0f;
-        _shape = CreateShape(_horizontal, _positive);
-        _shapeArea = _shape.Sum(strip => strip.Width * strip.Height);
+        _shape = _horizontal
+            ? (_positive ? RightShape : LeftShape)
+            : (_positive ? DownShape : UpShape);
     }
 
     /// <inheritdoc/>
@@ -53,11 +58,11 @@ public sealed class Wave : Projectile
         _peakOverlap = Math.Max(_peakOverlap, overlapArea);
 
         // Let the wave pass through the target to measure its deepest overlap.
-        if (_peakOverlap == 0 || (overlapArea > 0 && IsActive && _peakOverlap < _shapeArea))
+        if (_peakOverlap == 0 || (overlapArea > 0 && IsActive && _peakOverlap < ShapeArea))
             return 0;
 
         OnCollision();
-        return (int)MathF.Ceiling(Damage * (_peakOverlap / (float)_shapeArea));
+        return (int)MathF.Ceiling(Damage * (_peakOverlap / (float)ShapeArea));
     }
 
     /// <summary>Tests whether the supplied target overlaps the hazard.</summary>

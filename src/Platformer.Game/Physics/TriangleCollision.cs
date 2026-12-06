@@ -1,4 +1,3 @@
-using System;
 using Microsoft.Xna.Framework;
 
 namespace Platformer.Game.Physics;
@@ -9,58 +8,28 @@ public static class TriangleCollision
     /// <summary>Tests whether the triangle and rectangle overlap.</summary>
     public static bool Intersects(Triangle triangle, Rectangle rect)
     {
-        Vector2[] trianglePoints =
-        {
-            triangle.A,
-            triangle.B,
-            triangle.C
-        };
+        Vector2 minimum = Vector2.Min(triangle.A, Vector2.Min(triangle.B, triangle.C));
+        Vector2 maximum = Vector2.Max(triangle.A, Vector2.Max(triangle.B, triangle.C));
+        if (maximum.X <= rect.Left || rect.Right < minimum.X ||
+            maximum.Y <= rect.Top || rect.Bottom < minimum.Y)
+            return false;
 
-        Vector2[] rectanglePoints =
-        {
-            new(rect.Left, rect.Top),
-            new(rect.Right, rect.Top),
-            new(rect.Right, rect.Bottom),
-            new(rect.Left, rect.Bottom)
-        };
-
-        Vector2[] axes =
-        {
-            Vector2.UnitX,
-            Vector2.UnitY,
-            Perpendicular(triangle.B - triangle.A),
-            Perpendicular(triangle.C - triangle.B),
-            Perpendicular(triangle.A - triangle.C)
-        };
-
-        foreach (Vector2 axis in axes)
-        {
-            Project(trianglePoints, axis, out float minA, out float maxA);
-            Project(rectanglePoints, axis, out float minB, out float maxB);
-
-            if (maxA <= minB || maxB < minA)
-                return false;
-        }
-
-        return true;
+        return OverlapsEdgeAxis(triangle, rect, triangle.B - triangle.A) &&
+            OverlapsEdgeAxis(triangle, rect, triangle.C - triangle.B) &&
+            OverlapsEdgeAxis(triangle, rect, triangle.A - triangle.C);
     }
 
-    private static Vector2 Perpendicular(Vector2 edge)
+    private static bool OverlapsEdgeAxis(Triangle triangle, Rectangle rect, Vector2 edge)
     {
-        return new Vector2(-edge.Y, edge.X);
-    }
+        Vector2 axis = new(-edge.Y, edge.X);
+        float a = Vector2.Dot(triangle.A, axis);
+        float b = Vector2.Dot(triangle.B, axis);
+        float c = Vector2.Dot(triangle.C, axis);
 
-    private static void Project( Vector2[] points, Vector2 axis, out float min, out float max)
-    {
-        min = float.PositiveInfinity;
-        max = float.NegativeInfinity;
-
-        foreach (Vector2 point in points)
-        {
-            float projection = Vector2.Dot(point, axis);
-
-            min = MathF.Min(min, projection);
-            max = MathF.Max(max, projection);
-        }
+        // The signs of the axis select which rectangle corners give the extreme projections.
+        Vector2 near = new(axis.X >= 0 ? rect.Left : rect.Right, axis.Y >= 0 ? rect.Top : rect.Bottom);
+        Vector2 far = new(axis.X >= 0 ? rect.Right : rect.Left, axis.Y >= 0 ? rect.Bottom : rect.Top);
+        return MathF.Max(a, MathF.Max(b, c)) > Vector2.Dot(near, axis) &&
+            Vector2.Dot(far, axis) >= MathF.Min(a, MathF.Min(b, c));
     }
 }

@@ -76,18 +76,19 @@ public class StationaryEnemy : Enemy
         if (IsDead)
             return;
 
-        foreach (Spike spike in spikes)
+        Rectangle hitbox = Hitbox;
+        for (int i = 0; i < spikes.Count; i++)
         {
-            if (spike.Touches(Hitbox))
+            if (spikes[i].Touches(hitbox))
             {
                 Kill();
                 return;
             }
         }
 
-        if (Hitbox.Top >= levelHeight ||
-            Hitbox.Right <= 0 ||
-            Hitbox.Left >= levelWidth)
+        if (hitbox.Top >= levelHeight ||
+            hitbox.Right <= 0 ||
+            hitbox.Left >= levelWidth)
         {
             Kill();
         }

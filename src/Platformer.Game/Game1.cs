@@ -63,11 +63,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Rifle _rifle = null!;
     private Bow _bow = null!;
     private DoubleBarrel _doubleBarrel = null!;
+    private readonly WaterGun _waterGun = new();
     private PlayerSprites _playerSprites = null!;
     private PlayerCharacter _character;
     private bool IsHenny => _character == PlayerCharacter.Henny;
     private bool IsMazo => _character == PlayerCharacter.Mazo;
     private bool IsKix => _character == PlayerCharacter.Kix;
+    private bool IsMathilej => _character == PlayerCharacter.Mathilej;
     private Texture2D _muzzleFlash = null!;
     private const float MuzzleFlashDuration = 0.055f;
     private float _muzzleFlashRemaining;
@@ -305,7 +307,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         Keys modeKey = _settings.KeyFor(GameAction.ToggleFireMode);
-        if (keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
+        if (!IsMathilej && keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
         {
             if (IsHenny)
                 _bow.ToggleFireMode();
@@ -319,10 +321,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         Keys shootKey = _settings.KeyFor(GameAction.Shoot);
         bool triggerHeld = keyboard.IsKeyDown(shootKey);
-        int shotsRequested = !IsKix || _rifle.IsAutomatic
-            ? (triggerHeld || triggerPresses > 0 ? 1 : 0)
-            : triggerPresses;
-        bool shooting = triggerHeld || shotsRequested > 0;
+        bool trigger = triggerHeld || triggerPresses > 0;
+        int shotsRequested = IsMathilej ? 0 : IsKix && !_rifle.IsAutomatic ? triggerPresses : trigger ? 1 : 0;
+        var water = _waterGun.Update(deltaTime, IsMathilej && trigger);
+        bool shooting = IsMathilej ? water.SpraySeconds > 0f : trigger;
 
         if (_player.Velocity.X > 0f)
             _facingRight = true;
@@ -355,6 +357,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
             TryShoot((float)(shotsAvailable - shot) / shotsAvailable);
 
         Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
+        if (water.SpraySeconds > 0f)
+            _projectileManager.Add(new WaterStream(MathilejMuzzlePosition(), _facingRight, water.SpraySeconds, water.Damage));
+
         _projectileManager.Update(
             gameTime, 
             _level.Platforms, 
@@ -616,6 +621,19 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return PlayerWeaponPosition(barrelTip + new Vector2(0f, loweredMuzzleOffset));
     }
 
+    private Vector2 MathilejMuzzlePosition()
+    {
+        const float loweredNozzleOffset = 10f;
+        Vector2 nozzle = _playerAnimator.CurrentAnimation switch
+        {
+            "RunShoot" when _playerAnimator.CurrentFrameIndex is 0 or 2 => new(125, 50),
+            "RunShoot" when _playerAnimator.CurrentFrameIndex == 1 => new(123, 46),
+            "FallShoot" or "RunShoot" => new(125, 57),
+            _ => new(123, 48)
+        };
+        return PlayerWeaponPosition(nozzle + new Vector2(0f, loweredNozzleOffset));
+    }
+
     private void TryShoot(float firstStepFraction)
     {
         Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
@@ -858,7 +876,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
             0f
         );
 
-        if (!IsHenny && !_player.IsDead && _muzzleFlashRemaining > 0f &&
+        if ((IsKix || IsMazo) && !_player.IsDead && _muzzleFlashRemaining > 0f &&
             (IsMazo ? MazoMuzzlePosition() : KixMuzzlePosition()) is { } muzzle)
         {
             float visibleAmount = _muzzleFlashRemaining / MuzzleFlashDuration;
@@ -890,6 +908,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
                     _doubleBarrel.ShellsRemaining, DoubleBarrel.Capacity,
                     _doubleBarrel.IsSlug ? Color.LimeGreen : Color.Red);
             }
+            else if (IsMathilej)
+                AmmoBarRenderer.DrawWaterTank(_spriteBatch, _pixel, new Point(healthLeft, ammoTop),
+                    healthWidth, _waterGun.WaterFraction);
+
             HealthBarRenderer.DrawAt(_spriteBatch, _pixel,
                 new Rectangle(healthLeft, healthTop, healthWidth, HealthBarRenderer.BarHeight),
                 _player.Health.Current, _player.Health.Max);
@@ -1020,6 +1042,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _rifle.Reset();
         _bow.Reset();
         _doubleBarrel.Reset();
+        _waterGun.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
@@ -1140,6 +1163,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _rifle.Reset();
         _bow.Reset();
         _doubleBarrel.Reset();
+        _waterGun.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
