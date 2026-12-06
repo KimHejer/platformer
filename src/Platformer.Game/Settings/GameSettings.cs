@@ -41,7 +41,9 @@ public enum PlayerCharacter
     /// <summary>The rifle-wielding character.</summary>
     Kix,
     /// <summary>The bow-wielding character.</summary>
-    Henny
+    Henny,
+    /// <summary>The double-barrel shotgun wielder.</summary>
+    Mazo
 }
 
 /// <summary>Stores and persists audio, controls, and display preferences.</summary>

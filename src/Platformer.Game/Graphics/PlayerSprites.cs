@@ -13,6 +13,7 @@ internal sealed class PlayerSprites
     {
         Load(PlayerCharacter.Kix, [12, 12, 12, 8, 12, 4, 12, 12, 12]);
         Load(PlayerCharacter.Henny, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
+        Load(PlayerCharacter.Mazo, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
 
         void Load(PlayerCharacter character, int[] counts)
         {
@@ -27,7 +28,7 @@ internal sealed class PlayerSprites
             {
                 var (name, folder, prefix) = clips[i];
                 animator.AddAnimation(name, assets.LoadFrames(character.ToString(), folder, prefix, counts[i],
-                    premultiplyAlpha: character == PlayerCharacter.Henny));
+                    premultiplyAlpha: character != PlayerCharacter.Kix));
             }
 
             animator.Play("Idle");

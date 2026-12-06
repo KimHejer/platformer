@@ -20,16 +20,16 @@ public enum SettingsResult
 /// <param name="settings">The committed settings being edited.</param>
 /// <param name="audio">The mixer used for live previews.</param>
 /// <param name="font">The font atlas owned by the menu.</param>
-/// <param name="portrait">The shared Kix sprite.</param>
-/// <param name="hennyPortrait">The shared Henny sprite.</param>
-public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font, Texture2D portrait,
-    Texture2D hennyPortrait) : IDisposable
+/// <param name="portrait">Looks up the preview sprite for a character.</param>
+public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Texture2D font,
+    Func<PlayerCharacter, Texture2D> portrait) : IDisposable
 {
     private const int Width = 710;
     private const int Height = 480;
     private const int FontWidth = 12;
     private const int FontHeight = 24;
     private static readonly string[] AudioLabels = ["Master", "Music", "Sound effects"];
+    private static readonly PlayerCharacter[] Characters = Enum.GetValues<PlayerCharacter>();
     private static readonly (GameAction Action, string Label)[] Actions =
     [
         (GameAction.MoveLeft, "Move left"),
@@ -238,7 +238,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                 if (_category == Category.Display)
                     ChangeDisplay(_selected, step);
                 else if (_category == Category.Character)
-                    SwitchCharacter();
+                    SwitchCharacter(step);
                 else
                     SetVolume(_selected, GetVolume(_selected) + step * 0.01f);
             }
@@ -300,10 +300,11 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         }
     }
 
-    private void SwitchCharacter()
+    private void SwitchCharacter(int direction = 1)
     {
         _notice = null;
-        _draft.Character = _draft.Character == PlayerCharacter.Kix ? PlayerCharacter.Henny : PlayerCharacter.Kix;
+        int current = Array.IndexOf(Characters, _draft.Character);
+        _draft.Character = Characters[(current + direction + Characters.Length) % Characters.Length];
     }
 
     private float GetVolume(int row) => row switch
@@ -400,7 +401,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         batch.Draw(pixel, new Rectangle(64, 235, 112, 92), new Color(25, 39, 54));
         batch.Draw(pixel, new Rectangle(71, 238, 98, 86), new Color(32, 56, 68));
         batch.Draw(pixel, new Rectangle(76, 318, 88, 6), new Color(18, 30, 43));
-        Texture2D selectedPortrait = _draft.Character == PlayerCharacter.Henny ? hennyPortrait : portrait;
+        Texture2D selectedPortrait = portrait(_draft.Character);
         batch.Draw(selectedPortrait, new Rectangle(78, 238, 84, 84), new Rectangle(54, 13, 84, 84), Color.White);
 
         for (int row = 0; row < RowCount; row++)
@@ -429,7 +430,13 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                 int labelTop = bounds.Center.Y - FontHeight / 2;
                 DrawText(batch, "Switch character", bounds.Left + 10, labelTop, Color.White);
                 DrawText(batch, value, bounds.Right - 10 - value.Length * FontWidth, labelTop, Accent);
-                DrawText(batch, _draft.Character == PlayerCharacter.Henny ? "Weapon  Bow" : "Weapon  Rifle",
+                string weapon = _draft.Character switch
+                {
+                    PlayerCharacter.Henny => "Bow",
+                    PlayerCharacter.Mazo => "Double barrel",
+                    _ => "Rifle"
+                };
+                DrawText(batch, $"Weapon  {weapon}",
                     bounds.Left + 10, bounds.Bottom + 16, Muted);
             }
             else

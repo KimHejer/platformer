@@ -32,17 +32,19 @@ public class ProjectileManager
         Rectangle levelBounds
     )
     {
-        foreach (Projectile projectile in _projectiles)
+        int projectileCount = _projectiles.Count;
+        for (int index = 0; index < projectileCount; index++)
         {
+            Projectile projectile = _projectiles[index];
             if (projectile is Wave wave)
             {
                 UpdateWave(wave, gameTime, platforms, spikes, player);
                 continue;
             }
 
-            if (projectile is Arrow arrow)
+            if (projectile is Arrow or ShotgunShell or ShotgunPellet)
             {
-                UpdateArrow(arrow, gameTime, platforms, spikes, enemies, levelBounds);
+                UpdateTracedProjectile(projectile, gameTime, platforms, spikes, enemies, levelBounds);
                 continue;
             }
 
@@ -72,33 +74,33 @@ public class ProjectileManager
         _projectiles.RemoveAll(p => !p.IsActive);
     }
 
-    private void UpdateArrow(Arrow arrow, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
+    private void UpdateTracedProjectile(Projectile projectile, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
         IReadOnlyList<Spike> spikes, IReadOnlyList<Enemy> enemies, Rectangle levelBounds)
     {
-        float distance = arrow.Velocity.Length() * (float)gameTime.ElapsedGameTime.TotalSeconds;
+        float distance = projectile.Velocity.Length() * (float)gameTime.ElapsedGameTime.TotalSeconds;
         int steps = Math.Max(1, (int)MathF.Ceiling(distance / 2f));
         var stepTime = new GameTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime / steps);
-        for (int step = 0; step <= steps && arrow.IsActive; step++)
+        for (int step = 0; step <= steps && projectile.IsActive; step++)
         {
             if (step > 0)
-                arrow.Update(stepTime);
+                projectile.Update(stepTime);
 
-            if (!levelBounds.Intersects(arrow.Hitbox) || TouchesTerrain(arrow.Hitbox, platforms, spikes))
+            if (!levelBounds.Intersects(projectile.Hitbox) || TouchesTerrain(projectile.Hitbox, platforms, spikes))
             {
-                arrow.OnCollision();
+                projectile.OnCollision();
                 break;
             }
 
             // Resolve overlapping targets in flight order, regardless of map object order.
-            while (arrow.IsActive)
+            while (projectile.IsActive)
             {
                 Enemy? target = null;
                 foreach (Enemy enemy in enemies)
                 {
-                    if (enemy.IsDead || !arrow.Hitbox.Intersects(enemy.Hitbox))
+                    if (enemy.IsDead || !projectile.Hitbox.Intersects(enemy.Hitbox))
                         continue;
 
-                    if (target is null || (arrow.Velocity.X >= 0f
+                    if (target is null || (projectile.Velocity.X >= 0f
                             ? enemy.Hitbox.Left < target.Hitbox.Left
                             : enemy.Hitbox.Right > target.Hitbox.Right))
                         target = enemy;
@@ -107,8 +109,26 @@ public class ProjectileManager
                 if (target is null)
                     break;
 
-                arrow.Hit(target);
+                if (projectile is Arrow arrow)
+                    arrow.Hit(target);
+                else
+                {
+                    target.TakeDamage(projectile.Damage);
+                    projectile.OnCollision();
+                }
                 EnemyHit?.Invoke();
+            }
+
+            if (projectile is ShotgunShell { IsActive: true, ReadyToSplit: true } shell)
+            {
+                var remaining = new GameTime(gameTime.TotalGameTime,
+                    gameTime.ElapsedGameTime * ((steps - step) / (double)steps));
+                foreach (Projectile pellet in shell.Split())
+                {
+                    UpdateTracedProjectile(pellet, remaining, platforms, spikes, enemies, levelBounds);
+                    if (pellet.IsActive)
+                        Add(pellet);
+                }
             }
         }
     }
