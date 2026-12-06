@@ -4,16 +4,16 @@ using Platformer.Game.Combat.Projectiles;
 
 namespace Platformer.Game.Combat.Weapons;
 
-/// <summary>Fires from a magazine that reloads automatically when empty.</summary>
+/// <summary>Fires automatically or in bursts from a magazine that reloads after idle time.</summary>
 public class Rifle : Weapon
 {
     private const float BulletSpeed = 800f;
-    private static readonly TimeSpan ReloadDuration = TimeSpan.FromSeconds(1.5);
-    private TimeSpan _reloadRemaining;
+    private readonly IdleReload _reload = new();
     private readonly Texture2D? _bulletSprite;
 
     /// <summary>The number of rounds in a full magazine.</summary>
-    public const int MagazineCapacity = 5;
+    public const int MagazineCapacity = 6;
+    internal const int ShotsPerBurst = 3;
 
     /// <summary>Gets the rounds that can still be fired before reloading.</summary>
     public int RoundsRemaining { get; private set; } = MagazineCapacity;
@@ -21,7 +21,7 @@ public class Rifle : Weapon
     /// <summary>Gets whether holding the trigger fires repeated shots at the automatic fire rate.</summary>
     public bool IsAutomatic { get; private set; } = true;
 
-    /// <summary>Switches between automatic and semi-automatic fire.</summary>
+    /// <summary>Switches between automatic and three-shot burst fire.</summary>
     public void ToggleFireMode() => IsAutomatic = !IsAutomatic;
 
     /// <summary>Initializes a new <see cref="Rifle"/> instance.</summary>
@@ -41,8 +41,11 @@ public class Rifle : Weapon
             return null;
 
         Projectile? bullet = Fire(origin, direction, enforceCooldown: IsAutomatic);
-        if (bullet is not null && --RoundsRemaining == 0)
-            _reloadRemaining = ReloadDuration;
+        if (bullet is not null)
+        {
+            RoundsRemaining--;
+            _reload.UsedAmmo(isEmpty: RoundsRemaining == 0);
+        }
 
         return bullet;
     }
@@ -51,11 +54,7 @@ public class Rifle : Weapon
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
-        if (RoundsRemaining != 0)
-            return;
-
-        _reloadRemaining -= gameTime.ElapsedGameTime;
-        if (_reloadRemaining <= TimeSpan.Zero)
+        if (_reload.Update(gameTime.ElapsedGameTime))
             RoundsRemaining = MagazineCapacity;
     }
 
@@ -64,7 +63,7 @@ public class Rifle : Weapon
     {
         base.Reset();
         RoundsRemaining = MagazineCapacity;
-        _reloadRemaining = TimeSpan.Zero;
+        _reload.Reset();
     }
 
     /// <inheritdoc/>

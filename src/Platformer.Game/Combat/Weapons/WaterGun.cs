@@ -4,11 +4,10 @@ namespace Platformer.Game.Combat.Weapons;
 internal sealed class WaterGun
 {
     private const float TankSeconds = 2.1f;
-    private const float RefillSeconds = 1.5f;
     private const float DamageInterval = 0.15f;
     private const int DamagePerPulse = 12;
     private float _water = TankSeconds;
-    private float _refillRemaining;
+    private readonly IdleReload _reload = new();
     private float _damageCooldown;
 
     internal float WaterFraction => _water / TankSeconds;
@@ -16,16 +15,14 @@ internal sealed class WaterGun
 
     internal (float SpraySeconds, int Damage) Update(float elapsed, bool trigger)
     {
-        if (!HasWater)
+        if (_reload.Update(TimeSpan.FromSeconds(elapsed)))
         {
-            _refillRemaining -= elapsed;
-            if (_refillRemaining <= 0f)
-            {
-                _water = TankSeconds;
-                _damageCooldown = 0f;
-            }
-            return (0f, 0);
+            _water = TankSeconds;
+            _damageCooldown = 0f;
         }
+
+        if (!HasWater)
+            return (0f, 0);
 
         if (!trigger)
         {
@@ -35,8 +32,8 @@ internal sealed class WaterGun
 
         float sprayingTime = Math.Min(_water, elapsed);
         _water -= sprayingTime;
-        if (!HasWater)
-            _refillRemaining = RefillSeconds;
+        if (sprayingTime > 0f)
+            _reload.UsedAmmo(isEmpty: !HasWater);
 
         _damageCooldown -= sprayingTime;
         int pulses = _damageCooldown < 0f ? (int)MathF.Ceiling(-_damageCooldown / DamageInterval) : 0;
@@ -47,7 +44,7 @@ internal sealed class WaterGun
     internal void Reset()
     {
         _water = TankSeconds;
-        _refillRemaining = 0f;
+        _reload.Reset();
         _damageCooldown = 0f;
     }
 }

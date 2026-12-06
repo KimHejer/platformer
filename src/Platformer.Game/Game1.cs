@@ -87,6 +87,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private KeyboardState _previousKeyboard;
     private readonly HashSet<Keys> _heldEventKeys = new();
     private int _pendingTriggerPresses;
+    private const float BurstShotInterval = 0.05f;
+    private int _queuedBursts;
+    private int _burstShotsRemaining;
+    private float _untilBurstShot;
     private readonly GameSettings _settings = GameSettings.Load();
     private SettingsMenu _settingsMenu = null!;
     private bool _settingsOpen;
@@ -318,7 +322,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
             else if (IsMazo)
                 _doubleBarrel.ToggleFireMode();
             else
+            {
                 _rifle.ToggleFireMode();
+                ResetRifleBurst();
+            }
 
             PlaySound("fire-mode-click", gain: 3f);
         }
@@ -326,9 +333,16 @@ public class Game1 : Microsoft.Xna.Framework.Game
         Keys shootKey = _settings.KeyFor(GameAction.Shoot);
         bool triggerHeld = keyboard.IsKeyDown(shootKey);
         bool trigger = triggerHeld || triggerPresses > 0;
-        int shotsRequested = IsMathilej ? 0 : IsKix && !_rifle.IsAutomatic ? triggerPresses : trigger ? 1 : 0;
+        bool burstMode = IsKix && !_rifle.IsAutomatic;
+        if (burstMode)
+        {
+            int ammoForQueuedBursts = _rifle.RoundsRemaining - _burstShotsRemaining;
+            int burstsAvailable = (ammoForQueuedBursts + Rifle.ShotsPerBurst - 1) / Rifle.ShotsPerBurst;
+            _queuedBursts = Math.Min(_queuedBursts + triggerPresses, burstsAvailable);
+        }
         var water = _waterGun.Update(deltaTime, IsMathilej && trigger);
-        bool shooting = IsMathilej ? water.SpraySeconds > 0f : trigger;
+        bool shooting = IsMathilej ? water.SpraySeconds > 0f :
+            burstMode ? _burstShotsRemaining > 0 || _queuedBursts > 0 : trigger;
 
         if (_player.Velocity.X > 0f)
             _facingRight = true;
@@ -357,9 +371,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _doubleBarrel.Update(gameTime);
         _flagWand.Update(gameTime);
 
-        int shotsAvailable = IsKix ? Math.Min(shotsRequested, _rifle.RoundsRemaining) : shotsRequested;
-        for (int shot = 0; shot < shotsAvailable; shot++)
-            TryShoot((float)(shotsAvailable - shot) / shotsAvailable);
+        if (burstMode)
+            UpdateRifleBurst(deltaTime);
+        else if (!IsMathilej && trigger)
+            TryShoot();
 
         Rectangle levelBounds = new(0, 0, _level.Width, _level.Height);
         if (water.SpraySeconds > 0f)
@@ -639,7 +654,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         return PlayerWeaponPosition(nozzle + new Vector2(0f, loweredNozzleOffset));
     }
 
-    private void TryShoot(float firstStepFraction)
+    private void TryShoot()
     {
         Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
         if (IsHenny)
@@ -685,16 +700,58 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
         }
 
-        if (KixMuzzlePosition() is not { } muzzle)
-            return;
+        FireRifle(direction, "shot-1");
+    }
 
-        if (_rifle.TryFire(muzzle, direction) is not Bullet bullet)
-            return;
+    private bool FireRifle(Vector2 direction, string? sound)
+    {
+        if (KixMuzzlePosition() is not { } muzzle || _rifle.TryFire(muzzle, direction) is not { } bullet)
+            return false;
 
-        bullet.FirstStepFraction = firstStepFraction;
         _projectileManager.Add(bullet);
         _muzzleFlashRemaining = MuzzleFlashDuration;
-        PlaySound("shot-1");
+        if (sound is not null)
+            PlaySound(sound);
+        return true;
+    }
+
+    private void UpdateRifleBurst(float elapsed)
+    {
+        _untilBurstShot = Math.Max(0f, _untilBurstShot - elapsed);
+        if (_untilBurstShot > 0.0001f)
+            return;
+
+        string? sound = null;
+        if (_burstShotsRemaining == 0)
+        {
+            if (_queuedBursts == 0)
+                return;
+
+            _queuedBursts--;
+            _burstShotsRemaining = Math.Min(Rifle.ShotsPerBurst, _rifle.RoundsRemaining);
+            sound = _burstShotsRemaining switch
+            {
+                3 => "rifle-burst",
+                2 => "rifle-burst-short",
+                _ => "shot-1"
+            };
+        }
+
+        Vector2 direction = _facingRight ? Vector2.UnitX : -Vector2.UnitX;
+        if (FireRifle(direction, sound))
+        {
+            _burstShotsRemaining--;
+            _untilBurstShot = BurstShotInterval;
+        }
+        else
+            ResetRifleBurst();
+    }
+
+    private void ResetRifleBurst()
+    {
+        _queuedBursts = 0;
+        _burstShotsRemaining = 0;
+        _untilBurstShot = 0f;
     }
 
     private void ApplyCharacter()
@@ -703,6 +760,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _playerAnimator = _playerSprites.Animator(_character);
         _playerAnimator.Play(_player.IsDead ? "Death" : "Idle", loop: !_player.IsDead, restart: true);
         _muzzleFlashRemaining = 0f;
+        ResetRifleBurst();
     }
 
     /// <inheritdoc/>
@@ -1059,6 +1117,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _projectileManager.Clear();
 
         _rifle.Reset();
+        ResetRifleBurst();
         _bow.Reset();
         _doubleBarrel.Reset();
         _waterGun.Reset();
@@ -1181,6 +1240,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _projectileManager.Clear();
         _rifle.Reset();
+        ResetRifleBurst();
         _bow.Reset();
         _doubleBarrel.Reset();
         _waterGun.Reset();

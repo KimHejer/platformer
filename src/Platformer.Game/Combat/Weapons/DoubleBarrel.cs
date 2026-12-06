@@ -7,8 +7,7 @@ namespace Platformer.Game.Combat.Weapons;
 internal sealed class DoubleBarrel() : Weapon(fireRate: 4f, damage: 8)
 {
     internal const int Capacity = 2;
-    private static readonly TimeSpan ReloadTime = TimeSpan.FromSeconds(1.5);
-    private TimeSpan _reloadRemaining;
+    private readonly IdleReload _reload = new();
 
     internal int ShellsRemaining { get; private set; } = Capacity;
     internal bool IsSlug { get; private set; }
@@ -21,8 +20,11 @@ internal sealed class DoubleBarrel() : Weapon(fireRate: 4f, damage: 8)
             return null;
 
         Projectile? shell = base.TryFire(origin, direction);
-        if (shell is not null && --ShellsRemaining == 0)
-            _reloadRemaining = ReloadTime;
+        if (shell is not null)
+        {
+            ShellsRemaining--;
+            _reload.UsedAmmo(isEmpty: ShellsRemaining == 0);
+        }
 
         return shell;
     }
@@ -30,11 +32,7 @@ internal sealed class DoubleBarrel() : Weapon(fireRate: 4f, damage: 8)
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
-        if (ShellsRemaining > 0)
-            return;
-
-        _reloadRemaining -= gameTime.ElapsedGameTime;
-        if (_reloadRemaining <= TimeSpan.Zero)
+        if (_reload.Update(gameTime.ElapsedGameTime))
             ShellsRemaining = Capacity;
     }
 
@@ -42,7 +40,7 @@ internal sealed class DoubleBarrel() : Weapon(fireRate: 4f, damage: 8)
     {
         base.Reset();
         ShellsRemaining = Capacity;
-        _reloadRemaining = TimeSpan.Zero;
+        _reload.Reset();
     }
 
     protected override Projectile CreateProjectile(Vector2 origin, Vector2 direction) =>
