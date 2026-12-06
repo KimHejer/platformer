@@ -47,7 +47,9 @@ public enum PlayerCharacter
     /// <summary>The water-gun wielder.</summary>
     Mathilej,
     /// <summary>The pride flag wand wielder.</summary>
-    Flart
+    Flart,
+    /// <summary>The builder who switches between a nailgun and thrown hammers.</summary>
+    Byggmester
 }
 
 /// <summary>Stores and persists audio, controls, and display preferences.</summary>

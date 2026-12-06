@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Platformer.Game.Audio;
 using Platformer.Game.Settings;
+using Platformer.Game.Menus;
 
 using Platformer.Game.Entities;
 using Platformer.Game.World;
@@ -65,6 +66,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private DoubleBarrel _doubleBarrel = null!;
     private readonly WaterGun _waterGun = new();
     private FlagWand _flagWand = null!;
+    private Nailgun _nailgun = null!;
+    private HammerThrower _hammerThrower = null!;
+    private bool _hammerMode;
+    private float _hammerPoseRemaining;
     private PlayerSprites _playerSprites = null!;
     private PlayerCharacter _character;
     private bool IsHenny => _character == PlayerCharacter.Henny;
@@ -72,6 +77,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private bool IsKix => _character == PlayerCharacter.Kix;
     private bool IsMathilej => _character == PlayerCharacter.Mathilej;
     private bool IsFlart => _character == PlayerCharacter.Flart;
+    private bool IsByggmester => _character == PlayerCharacter.Byggmester;
     private Texture2D _muzzleFlash = null!;
     private const float MuzzleFlashDuration = 0.055f;
     private float _muzzleFlashRemaining;
@@ -92,8 +98,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private int _burstShotsRemaining;
     private float _untilBurstShot;
     private readonly GameSettings _settings = GameSettings.Load();
-    private SettingsMenu _settingsMenu = null!;
-    private bool _settingsOpen;
+    private GameMenus _menus = null!;
+    private readonly RunProgressStore _progressStore = new(Path.Combine(AppContext.BaseDirectory, "Content", "Levels"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Platformer", "progress.json"));
+    private RunProgressStore.Progress? _savedProgress;
+    private string _currentLevel = RunProgressStore.Tutorial;
+    private bool _inGame;
     private const float CursorChaseDelay = 2f;
     private const float CursorChaseSpeed = 100f;
     private const float CursorWarpRetryDelay = 0.08f;
@@ -131,26 +141,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
     /// <inheritdoc/>
     protected override void Initialize()
     {
-        _level = LevelLoader.Load(
-            Path.Combine(
-                AppContext.BaseDirectory,
-                "Content",
-                "Levels",
-                "level_01.json"
-                //"boss_01.json"
-            )
-        );
-
-        _player = new Player(_level.SpawnPosition);
+        _player = new Player(Vector2.Zero);
         _player.Jumped += isFirstJump => PlaySound(isFirstJump ? "jump-big" : "jump-small");
         _player.Hurt += () => PlaySound("hit_8bit");
         _player.Died += () =>
         {
-            _chaseEncounter.Reset();
+            _chaseEncounter?.Reset();
             PlaySound("death_8bit");
         };
-        _checkpointManager = new CheckpointManager(_level.SpawnPosition);
-
         _camera = new Camera2D(GameViewSize.X, GameViewSize.Y);
 
         _projectileManager = new ProjectileManager();
@@ -177,19 +175,17 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _doubleBarrel = new DoubleBarrel();
         _flagWand = new FlagWand(_spriteAssets.Load(Path.Combine("Flart", "Effects", "rainbow-orb.png"),
             premultiplyAlpha: true));
+        _nailgun = new Nailgun(_spriteAssets.Load(Path.Combine("Byggmester", "Effects", "nail.png")));
+        _hammerThrower = new HammerThrower(_spriteAssets.Load(Path.Combine("Byggmester", "Effects", "hammer.png")));
         _muzzleFlash = _spriteAssets.Load(Path.Combine("Kix", "Effects", "muzzle_flash.png"));
         _playerSprites = new PlayerSprites(_spriteAssets);
         ApplyCharacter();
         using (var stream = TitleContainer.OpenStream(Path.Combine("Content", "Sprites", "UI", "settings-font.png")))
         {
             var font = Texture2D.FromStream(GraphicsDevice, stream, DefaultColorProcessors.PremultiplyAlpha);
-            _settingsMenu = new SettingsMenu(_settings, _audio, font, _playerSprites.Portrait);
-            _settingsMenu.ApplyAudio();
+            _menus = new GameMenus(_settings, _audio, font, _playerSprites);
         }
-        InitializeEnemies();
-        InitializeEncounters();
-        LoadWorldRenderers();
-        _audio.PlayMusic(_level.Music);
+        _savedProgress = _progressStore.Load();
     }
 
     /// <inheritdoc/>
@@ -201,30 +197,26 @@ public class Game1 : Microsoft.Xna.Framework.Game
         KeyboardState keyboard = Keyboard.GetState();
         KeyboardState previous = _previousKeyboard;
         _previousKeyboard = keyboard;
-        if (_settingsOpen)
+        MouseState mouse = Mouse.GetState();
+        MenuCommand menu = _menus.Update(keyboard, previous, mouse, GameViewPointer(mouse.Position),
+            GameViewSize, _inGame, _savedProgress is not null);
+        if (menu != MenuCommand.Gameplay)
         {
-            MouseState mouse = Mouse.GetState();
-            SettingsResult result = _settingsMenu.Update(keyboard, previous, mouse,
-                GameViewPointer(mouse.Position), GameViewSize);
             ApplyDisplay();
             if (_character != _settings.Character)
                 ApplyCharacter();
-            if (result != SettingsResult.StayOpen)
+            switch (menu)
             {
-                _settingsMenu.ApplyAudio();
-                _settingsOpen = false;
-                if (result == SettingsResult.Quit)
+                case MenuCommand.Play:
+                    LoadLevel(RunProgressStore.Tutorial);
+                    break;
+                case MenuCommand.Continue when _savedProgress is { } progress:
+                    LoadLevel(progress.Level, progress);
+                    break;
+                case MenuCommand.Exit:
                     Exit();
+                    break;
             }
-            return;
-        }
-
-        Keys menuKey = _settings.KeyFor(GameAction.Settings);
-        if ((keyboard.IsKeyDown(Keys.Escape) && previous.IsKeyUp(Keys.Escape)) ||
-            (keyboard.IsKeyDown(menuKey) && previous.IsKeyUp(menuKey)))
-        {
-            _settingsMenu.Open(Mouse.GetState());
-            _settingsOpen = true;
             ResetChaseCursor();
             return;
         }
@@ -279,7 +271,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         if (_checkpointManager.Update(_player, _level.Checkpoints))
+        {
+            SaveProgress();
             PlaySound("checkpoint");
+        }
 
         if (!_player.IsDead && TryLevelTransition())
         {
@@ -321,6 +316,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 _bow.ToggleFireMode();
             else if (IsMazo)
                 _doubleBarrel.ToggleFireMode();
+            else if (IsByggmester)
+                ToggleByggmesterMode();
             else
             {
                 _rifle.ToggleFireMode();
@@ -341,7 +338,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _queuedBursts = Math.Min(_queuedBursts + triggerPresses, burstsAvailable);
         }
         var water = _waterGun.Update(deltaTime, IsMathilej && trigger);
+        _hammerThrower.Update(gameTime);
+        _hammerPoseRemaining = Math.Max(0f, _hammerPoseRemaining - deltaTime);
         bool shooting = IsMathilej ? water.SpraySeconds > 0f :
+            IsByggmester && _hammerMode ? _hammerPoseRemaining > 0f || (trigger && _hammerThrower.IsReady) :
             burstMode ? _burstShotsRemaining > 0 || _queuedBursts > 0 : trigger;
 
         if (_player.Velocity.X > 0f)
@@ -370,6 +370,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _bow.Update(gameTime);
         _doubleBarrel.Update(gameTime);
         _flagWand.Update(gameTime);
+        _nailgun.Update(gameTime);
 
         if (burstMode)
             UpdateRifleBurst(deltaTime);
@@ -594,26 +595,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
     // Character frames share the same body center and ground line.
     private const int PlayerGroundLine = 96;
 
-    // Barrel tips measured in the right-facing source frames, grouped by held pose.
-    private static readonly Vector2[] StandingMuzzles = [new(130, 58.5f), new(129, 55.5f), new(131, 58.5f)];
-    private static readonly Vector2[] RunningMuzzles = [new(122, 58), new(123, 53), new(120, 58.5f), new(124, 58.5f)];
-    private static readonly Vector2[] FallingMuzzles = [new(125, 52.5f), new(125, 56.5f), new(124, 61.5f), new(125, 56.5f)];
-    private static readonly Vector2[] RisingMuzzles = [new(123, 56), new(121, 67.5f)];
-
     private Vector2 PlayerSpritePosition(Texture2D frame) =>
         new(_player.Center.X - frame.Width / 2f, _player.Position.Y + Player.Height - PlayerGroundLine);
 
     private Vector2? KixMuzzlePosition()
     {
-        int frameIndex = _playerAnimator.CurrentFrameIndex;
-        Vector2? muzzle = _playerAnimator.CurrentAnimation switch
-        {
-            "Shoot" => StandingMuzzles[frameIndex switch { >= 3 and <= 4 => 1, >= 5 and <= 7 => 2, _ => 0 }],
-            "RunShoot" => RunningMuzzles[frameIndex / 3],
-            "FallShoot" => FallingMuzzles[frameIndex / 3],
-            "Jump" => RisingMuzzles[frameIndex / 4],
-            _ => null
-        };
+        Vector2? muzzle = KixMuzzles.ForFrame(_playerAnimator.CurrentAnimation, _playerAnimator.CurrentFrameIndex);
         if (muzzle is not { } point)
             return null;
 
@@ -700,7 +687,34 @@ public class Game1 : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (IsByggmester)
+        {
+            FireByggmesterWeapon(direction);
+            return;
+        }
+
         FireRifle(direction, "shot-1");
+    }
+
+    private void FireByggmesterWeapon(Vector2 direction)
+    {
+        Vector2 release = (_hammerMode, _playerAnimator.CurrentAnimation, _playerAnimator.CurrentFrameIndex) switch
+        {
+            (true, "FallShoot", _) or (true, "RunShoot", 3) => new(128, 55),
+            (true, "RunShoot", 1) => new(128, 49),
+            (true, _, _) => new(128, 52),
+            (false, "FallShoot", _) or (false, "RunShoot", 3) => new(124, 53),
+            (false, "RunShoot", 1) => new(124, 52),
+            (false, _, _) => new(124, 55)
+        };
+        Weapon weapon = _hammerMode ? _hammerThrower : _nailgun;
+        if (weapon.TryFire(PlayerWeaponPosition(release), direction) is not { } projectile)
+            return;
+
+        _projectileManager.Add(projectile);
+        if (_hammerMode)
+            _hammerPoseRemaining = 0.14f;
+        PlaySound(_hammerMode ? "hammer-throw" : "nailgun-shot");
     }
 
     private bool FireRifle(Vector2 direction, string? sound)
@@ -757,10 +771,22 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private void ApplyCharacter()
     {
         _character = _settings.Character;
-        _playerAnimator = _playerSprites.Animator(_character);
-        _playerAnimator.Play(_player.IsDead ? "Death" : "Idle", loop: !_player.IsDead, restart: true);
+        ApplyPlayerSprite();
         _muzzleFlashRemaining = 0f;
         ResetRifleBurst();
+    }
+
+    private void ToggleByggmesterMode()
+    {
+        _hammerMode = !_hammerMode;
+        ApplyPlayerSprite();
+    }
+
+    private void ApplyPlayerSprite()
+    {
+        _playerAnimator = IsByggmester && _hammerMode ? _playerSprites.ByggmesterHammer : _playerSprites.Animator(_character);
+        _playerAnimator.Play(_player.IsDead ? "Death" : "Idle", loop: !_player.IsDead, restart: true);
+        _hammerPoseRemaining = 0f;
     }
 
     /// <inheritdoc/>
@@ -768,7 +794,26 @@ public class Game1 : Microsoft.Xna.Framework.Game
     {
         GraphicsDevice.SetRenderTarget(_gameView);
         GraphicsDevice.Clear(Color.CornflowerBlue);
+        if (_inGame)
+            DrawWorld(gameTime);
+        _menus.Draw(_spriteBatch, _pixel, _checkpointGlowTexture, GameViewSize, _inGame,
+            _savedProgress is not null, gameTime.TotalGameTime);
 
+        GraphicsDevice.SetRenderTarget(null);
+        GraphicsDevice.Clear(Color.Black);
+        Rectangle destination = GameViewDestination();
+        if (!destination.IsEmpty)
+        {
+            _spriteBatch.Begin(samplerState: SamplerState.PointClamp, blendState: BlendState.Opaque);
+            _spriteBatch.Draw(_gameView, destination, Color.White);
+            _spriteBatch.End();
+        }
+
+        base.Draw(gameTime);
+    }
+
+    private void DrawWorld(GameTime gameTime)
+    {
         _spriteBatch.Begin(
             samplerState: SamplerState.PointClamp,
             transformMatrix: _camera.Transform);
@@ -988,6 +1033,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
             else if (IsMathilej)
                 AmmoBarRenderer.DrawWaterTank(_spriteBatch, _pixel, new Point(healthLeft, ammoTop),
                     healthWidth, _waterGun.WaterFraction);
+            else if (IsByggmester && !_hammerMode)
+            {
+                int nailLeft = (int)MathF.Round(_player.Center.X - AmmoBarRenderer.Width(Nailgun.Capacity) / 2f);
+                AmmoBarRenderer.Draw(_spriteBatch, _pixel, new Point(nailLeft, ammoTop),
+                    _nailgun.NailsRemaining, Nailgun.Capacity, new Color(255, 160, 59));
+            }
 
             HealthBarRenderer.DrawAt(_spriteBatch, _pixel,
                 new Rectangle(healthLeft, healthTop, healthWidth, HealthBarRenderer.BarHeight),
@@ -1010,22 +1061,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _spriteBatch.End();
 
         _bossEncounter.DrawHud(_spriteBatch, _pixel, viewportSize.X,
-            _settingsOpen ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds);
-
-        if (_settingsOpen)
-            _settingsMenu.Draw(_spriteBatch, _pixel, viewportSize);
-
-        GraphicsDevice.SetRenderTarget(null);
-        GraphicsDevice.Clear(Color.Black);
-        Rectangle destination = GameViewDestination();
-        if (!destination.IsEmpty)
-        {
-            _spriteBatch.Begin(samplerState: SamplerState.PointClamp, blendState: BlendState.Opaque);
-            _spriteBatch.Draw(_gameView, destination, Color.White);
-            _spriteBatch.End();
-        }
-
-        base.Draw(gameTime);
+            _menus.SettingsOpen ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds);
     }
 
     private void ConfigureDisplay()
@@ -1122,6 +1158,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _doubleBarrel.Reset();
         _waterGun.Reset();
         _flagWand.Reset();
+        _nailgun.Reset();
+        _hammerThrower.Reset();
+        _hammerPoseRemaining = 0f;
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
@@ -1213,19 +1252,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         );
     }
 
-    private void LoadLevel(string filename)
+    private void LoadLevel(string filename, RunProgressStore.Progress? progress = null)
     {
-        string path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Content",
-            "Levels",
-            filename
-        );
-
-        Level nextLevel = LevelLoader.Load(path);
-        _bossEncounter.Dispose();
-        _chaseEncounter.Dispose();
+        Level nextLevel = LevelLoader.Load(_progressStore.LevelPath(filename));
+        _bossEncounter?.Dispose();
+        _chaseEncounter?.Dispose();
         _level = nextLevel;
+        _currentLevel = filename;
         _audio.PlayMusic(_level.Music);
 
         InitializeEncounters();
@@ -1234,9 +1267,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         InitializeEnemies();
 
-        _player.Respawn(_level.SpawnPosition);
-
         _checkpointManager = new CheckpointManager(_level.SpawnPosition);
+        if (progress is { X: float x, Y: float y } &&
+            _level.Checkpoints.Find(zone => zone.Center == new Vector2(x, y)) is { } checkpoint)
+            _checkpointManager.SetCheckpoint(checkpoint, Math.Clamp(progress.Health, 1, _player.Health.Max));
+        _checkpointManager.Respawn(_player);
 
         _projectileManager.Clear();
         _rifle.Reset();
@@ -1245,6 +1280,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _doubleBarrel.Reset();
         _waterGun.Reset();
         _flagWand.Reset();
+        _nailgun.Reset();
+        _hammerThrower.Reset();
+        _hammerPoseRemaining = 0f;
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
@@ -1258,6 +1296,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.X,
             _level.CameraBounds.Y
         );
+        _inGame = true;
+        SaveProgress();
+    }
+
+    private void SaveProgress()
+    {
+        Vector2? center = _checkpointManager.ActiveZone?.Center;
+        _savedProgress = new RunProgressStore.Progress(_currentLevel, center?.X, center?.Y, _player.Health.Current);
+        _progressStore.Save(_currentLevel, center, _player.Health.Current);
     }
 
     private bool TryLevelTransition()
@@ -1358,7 +1405,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     {
         _bossEncounter?.Dispose();
         _chaseEncounter?.Dispose();
-        _settingsMenu?.Dispose();
+        _menus?.Dispose();
         _audio.Dispose();
         _checkpointTexture?.Dispose();
         _spriteAssets?.Dispose();

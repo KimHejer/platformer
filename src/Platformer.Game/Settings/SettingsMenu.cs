@@ -373,7 +373,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     }
 
     /// <summary>Draws the object using the supplied sprite batch.</summary>
-    public void Draw(SpriteBatch batch, Texture2D pixel, Point viewport)
+    public void Draw(SpriteBatch batch, Texture2D pixel, Point viewport, bool inGame = true)
     {
         batch.Begin();
         batch.Draw(pixel, new Rectangle(0, 0, viewport.X, viewport.Y), Color.Black * 0.65f);
@@ -436,6 +436,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                     PlayerCharacter.Mazo => "Double barrel",
                     PlayerCharacter.Mathilej => "Water gun",
                     PlayerCharacter.Flart => "Pride flag wand",
+                    PlayerCharacter.Byggmester => "Nailgun / Hammers",
                     _ => "Rifle"
                 };
                 DrawText(batch, $"Weapon  {weapon}",
@@ -458,7 +459,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         batch.Draw(pixel, new Rectangle(246, 394, 439, 2), new Color(76, 62, 74));
         Button(RestoreButton, "Restore defaults", _selected == RowCount);
         Button(SaveButton, "Save", _selected == RowCount + 1, primary: true);
-        Button(ResumeButton, "Resume", _selected == RowCount + 2);
+        Button(ResumeButton, inGame ? "Resume" : "Back", _selected == RowCount + 2);
         Button(QuitButton, "Exit game", _selected == RowCount + 3);
         string hint = _binding switch
         {
@@ -497,15 +498,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     }
 
     private void DrawText(SpriteBatch batch, string text, float x, float y, Color color, float scale = 1f)
-    {
-        foreach (char character in text)
-        {
-            int index = character is >= ' ' and <= '~' ? character - ' ' : '?' - ' ';
-            Rectangle source = new(index % 16 * FontWidth, index / 16 * FontHeight, FontWidth, FontHeight);
-            batch.Draw(font, new Vector2(x, y), source, color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            x += FontWidth * scale;
-        }
-    }
+        => Platformer.Game.Graphics.MenuFont.Draw(batch, font, text, x, y, color, scale);
 
     private Rectangle Row(int row) => _category == Category.Controls
         ? new Rectangle(246, 102 + row * 35, 439, 31)

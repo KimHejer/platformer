@@ -41,9 +41,14 @@ public class CheckpointManager(Vector2 initialSpawn)
         if (entered is null)
             return false;
 
-        ActiveZone = entered;
-        _savedHealth = player.Health.Current;
+        SetCheckpoint(entered, player.Health.Current);
         return true;
+    }
+
+    internal void SetCheckpoint(CheckpointZone zone, int health)
+    {
+        ActiveZone = zone;
+        _savedHealth = health;
     }
 
     /// <summary>Respawns the player at the saved point and restores saved health.</summary>

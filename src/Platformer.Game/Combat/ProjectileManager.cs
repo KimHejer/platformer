@@ -50,7 +50,7 @@ public class ProjectileManager
                 continue;
             }
 
-            if (projectile is Arrow or ShotgunShell or ShotgunPellet)
+            if (projectile is Arrow or ShotgunShell or ShotgunPellet or ThrownHammer)
             {
                 UpdateTracedProjectile(projectile, gameTime, platforms, spikes, enemies, levelBounds);
                 continue;

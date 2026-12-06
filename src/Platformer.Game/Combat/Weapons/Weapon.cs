@@ -13,6 +13,7 @@ public abstract class Weapon
     public virtual int Damage { get; }
 
     private float _cooldown;
+    internal bool IsReady => _cooldown <= 0f;
 
     /// <summary>Initializes a new <see cref="Weapon"/> instance.</summary>
     protected Weapon(float fireRate, int damage)
