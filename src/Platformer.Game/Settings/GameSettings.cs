@@ -45,7 +45,9 @@ public enum PlayerCharacter
     /// <summary>The double-barrel shotgun wielder.</summary>
     Mazo,
     /// <summary>The water-gun wielder.</summary>
-    Mathilej
+    Mathilej,
+    /// <summary>The pride flag wand wielder.</summary>
+    Flart
 }
 
 /// <summary>Stores and persists audio, controls, and display preferences.</summary>

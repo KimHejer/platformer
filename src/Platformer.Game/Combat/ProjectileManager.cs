@@ -44,9 +44,9 @@ public class ProjectileManager
                 continue;
             }
 
-            if (projectile is WaterStream water)
+            if (projectile is WaterStream or RainbowOrb)
             {
-                UpdateWaterStream(water, gameTime, platforms, spikes, enemies, levelBounds);
+                UpdateHorizontalProjectile(projectile, gameTime, platforms, spikes, enemies, levelBounds);
                 continue;
             }
 
@@ -82,18 +82,19 @@ public class ProjectileManager
         _projectiles.RemoveAll(p => !p.IsActive);
     }
 
-    private void UpdateWaterStream(WaterStream water, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
+    private void UpdateHorizontalProjectile(Projectile projectile, GameTime gameTime, IReadOnlyList<IPlatform> platforms,
         IReadOnlyList<Spike> spikes, IReadOnlyList<Enemy> enemies, Rectangle levelBounds)
     {
-        Rectangle start = water.Hitbox;
+        Rectangle start = projectile.Hitbox;
         // Check the nozzle on the emission frame before the segment starts moving.
-        if (!water.IsNew)
-            water.Update(gameTime);
-        water.IsNew = false;
+        if (projectile is WaterStream { IsNew: true } water)
+            water.IsNew = false;
+        else
+            projectile.Update(gameTime);
 
-        Rectangle end = water.Hitbox;
+        Rectangle end = projectile.Hitbox;
         Rectangle sweep = Rectangle.Union(start, end);
-        bool right = water.Velocity.X > 0f;
+        bool right = projectile.Velocity.X > 0f;
         int blockedAt = int.MaxValue;
         for (int i = 0; i < platforms.Count; i++)
         {
@@ -141,13 +142,13 @@ public class ProjectileManager
             }
         }
 
-        if (target is not null && water.Damage > 0)
+        if (target is not null && projectile.Damage > 0)
         {
-            target.TakeDamage(water.Damage);
+            target.TakeDamage(projectile.Damage);
             EnemyHit?.Invoke();
         }
         if (target is not null || blockedAt != int.MaxValue || !levelBounds.Intersects(end))
-            water.OnCollision();
+            projectile.OnCollision();
 
         int ImpactDistance(Rectangle bounds) =>
             Math.Max(0, right ? bounds.Left - start.Right + 1 : start.Left - bounds.Right + 1);

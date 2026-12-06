@@ -15,6 +15,7 @@ internal sealed class PlayerSprites
         Load(PlayerCharacter.Henny, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
         Load(PlayerCharacter.Mazo, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
         Load(PlayerCharacter.Mathilej, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
+        Load(PlayerCharacter.Flart, [1, 4, 4, 1, 1, 1, 1, 1, 2]);
 
         void Load(PlayerCharacter character, int[] counts)
         {

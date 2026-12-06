@@ -64,12 +64,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private Bow _bow = null!;
     private DoubleBarrel _doubleBarrel = null!;
     private readonly WaterGun _waterGun = new();
+    private FlagWand _flagWand = null!;
     private PlayerSprites _playerSprites = null!;
     private PlayerCharacter _character;
     private bool IsHenny => _character == PlayerCharacter.Henny;
     private bool IsMazo => _character == PlayerCharacter.Mazo;
     private bool IsKix => _character == PlayerCharacter.Kix;
     private bool IsMathilej => _character == PlayerCharacter.Mathilej;
+    private bool IsFlart => _character == PlayerCharacter.Flart;
     private Texture2D _muzzleFlash = null!;
     private const float MuzzleFlashDuration = 0.055f;
     private float _muzzleFlashRemaining;
@@ -130,8 +132,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 AppContext.BaseDirectory,
                 "Content",
                 "Levels",
-                //"level_01.json"
-                "boss_01.json"
+                "level_01.json"
+                //"boss_01.json"
             )
         );
 
@@ -169,6 +171,8 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _rifle = new Rifle(_spriteAssets.Load(Path.Combine("Kix", "Effects", "bullet.png")));
         _bow = new Bow(_spriteAssets.Load(Path.Combine("Henny", "Effects", "arrow.png")));
         _doubleBarrel = new DoubleBarrel();
+        _flagWand = new FlagWand(_spriteAssets.Load(Path.Combine("Flart", "Effects", "rainbow-orb.png"),
+            premultiplyAlpha: true));
         _muzzleFlash = _spriteAssets.Load(Path.Combine("Kix", "Effects", "muzzle_flash.png"));
         _playerSprites = new PlayerSprites(_spriteAssets);
         ApplyCharacter();
@@ -307,7 +311,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         }
 
         Keys modeKey = _settings.KeyFor(GameAction.ToggleFireMode);
-        if (!IsMathilej && keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
+        if (!IsMathilej && !IsFlart && keyboard.IsKeyDown(modeKey) && previous.IsKeyUp(modeKey))
         {
             if (IsHenny)
                 _bow.ToggleFireMode();
@@ -351,6 +355,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _rifle.Update(gameTime);
         _bow.Update(gameTime);
         _doubleBarrel.Update(gameTime);
+        _flagWand.Update(gameTime);
 
         int shotsAvailable = IsKix ? Math.Min(shotsRequested, _rifle.RoundsRemaining) : shotsRequested;
         for (int shot = 0; shot < shotsAvailable; shot++)
@@ -663,6 +668,20 @@ public class Game1 : Microsoft.Xna.Framework.Game
                 _muzzleFlashRemaining = MuzzleFlashDuration;
                 PlaySound("shot-1");
             }
+            return;
+        }
+
+        if (IsFlart)
+        {
+            Vector2 wandTip = _playerAnimator.CurrentAnimation switch
+            {
+                "RunShoot" when _playerAnimator.CurrentFrameIndex is 0 or 2 => new(139, 59),
+                "RunShoot" when _playerAnimator.CurrentFrameIndex == 1 => new(138, 57),
+                "FallShoot" or "RunShoot" => new(138, 66),
+                _ => new(138, 59)
+            };
+            if (_flagWand.TryFire(PlayerWeaponPosition(wandTip), direction) is { } orb)
+                _projectileManager.Add(orb);
             return;
         }
 
@@ -1043,6 +1062,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _bow.Reset();
         _doubleBarrel.Reset();
         _waterGun.Reset();
+        _flagWand.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
@@ -1164,6 +1184,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _bow.Reset();
         _doubleBarrel.Reset();
         _waterGun.Reset();
+        _flagWand.Reset();
         _muzzleFlashRemaining = 0f;
 
         _deathTimer = 0f;
