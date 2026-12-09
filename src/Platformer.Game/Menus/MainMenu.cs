@@ -6,7 +6,7 @@ using Platformer.Game.Settings;
 
 namespace Platformer.Game.Menus;
 
-internal enum MenuCommand { None, Gameplay, Play, Continue, Settings, Exit }
+internal enum MenuCommand { None, Gameplay, Play, Continue, Settings, Exit, SaveGame }
 
 /// <summary>Handles title navigation and draws the selected character's aiming effect.</summary>
 internal sealed class MainMenu(Texture2D font, PlayerSprites sprites)
@@ -19,10 +19,18 @@ internal sealed class MainMenu(Texture2D font, PlayerSprites sprites)
     private static readonly Color Surface = new(32, 41, 53);
     private static readonly Color Gold = new(255, 196, 118);
     private static readonly Color Laser = new(255, 57, 74);
+    private static readonly Color LaserCore = new(255, 109, 113);
+    private static readonly Vector2 CharacterFeet = new(204, 366);
+    private static readonly Vector2 SpriteFeet = new(96, 96);
+    private const float CharacterScale = 3.6f;
+    private const int TargetInset = 86;
     private Point? _pointer;
     private int _selected;
     private bool _confirmingExit;
     private bool _exitSelected;
+    private TimeSpan? _lastDrawTime;
+    private float? _aimY;
+    private float _viewerAim;
 
     internal MenuCommand Update(KeyboardState keyboard, KeyboardState previous, bool clicked, Point pointer,
         Point viewport, bool hasProgress)
@@ -91,39 +99,20 @@ internal sealed class MainMenu(Texture2D font, PlayerSprites sprites)
         for (int row = 0; row < options.Length; row++)
         {
             Rectangle bounds = OptionBounds(row);
-            Button(options[row].ToString(), bounds, row == selected && !_confirmingExit);
+            Button(options[row].ToString(), bounds, row == selected && !_confirmingExit, textInset: TargetInset + 17);
         }
 
         Texture2D sprite = sprites.AimPortrait(character);
-        const float scale = 3.6f;
         float density = sprite.Width / 192f;
-        Vector2 pivot = new(96f, 96f);
-        Vector2 feet = new(224, 366);
-        Vector2 tip = character switch
-        {
-            PlayerCharacter.Henny => new(126, 55),
-            PlayerCharacter.Mazo => new(132, 51),
-            PlayerCharacter.Mathilej => new(123, 48),
-            PlayerCharacter.Flart => new(138, 59),
-            PlayerCharacter.Byggmester => new(124, 55),
-            _ => KixMuzzles.Standing
-        };
-        Vector2 target = new(OptionBounds(selected).Left + 14, OptionBounds(selected).Center.Y);
-        float aim = character == PlayerCharacter.Kix ? 0f : _confirmingExit ? -0.08f :
-            Math.Clamp((target.Y - (feet.Y + (tip.Y - pivot.Y) * scale)) * 0.0014f, -0.15f, 0.15f);
-        Vector2 source = feet + Vector2.Transform((tip - pivot) * scale, Matrix.CreateRotationZ(aim));
-        batch.Draw(sprite, feet, null, Color.White, aim, pivot * density, scale / density, SpriteEffects.None, 0);
-
+        batch.Draw(sprite, CharacterFeet, null, Color.White, 0f, SpriteFeet * density,
+            CharacterScale / density, SpriteEffects.None, 0f);
+        Vector2 source = CharacterFeet + (Emitter(character) - SpriteFeet) * CharacterScale;
+        Rectangle selectedBounds = OptionBounds(selected);
+        float aimY = UpdateAim(selectedBounds.Center.Y, time);
+        DrawLaser(batch, pixel, glow, source, new Vector2(selectedBounds.Left + TargetInset, aimY));
         if (_confirmingExit)
         {
-            float pulse = 0.8f + 0.2f * MathF.Sin((float)time.TotalSeconds * 8f);
-            // Head-on, the beam collapses into a bright red point with a lens flare toward the viewer.
-            Vector2 flare = source + new Vector2(-12f, 0f);
-            batch.Draw(glow, flare, null, Laser * (0.55f * pulse), 0f,
-                glow.Bounds.Center.ToVector2(), 0.65f, SpriteEffects.None, 0f);
-            Fill(new Rectangle((int)flare.X - 36, (int)flare.Y - 1, 72, 3), Laser * (0.8f * pulse));
-            Fill(new Rectangle((int)flare.X - 4, (int)flare.Y - 4, 9, 9), new Color(255, 212, 210));
-            Color reticle = Laser * (0.65f * pulse);
+            Color reticle = Laser * (0.65f * _viewerAim);
             Fill(new Rectangle(454, 239, 17, 2), reticle);
             Fill(new Rectangle(489, 239, 17, 2), reticle);
             Fill(new Rectangle(479, 214, 2, 17), reticle);
@@ -135,30 +124,68 @@ internal sealed class MainMenu(Texture2D font, PlayerSprites sprites)
             Button("Cancel", Cancel, !_exitSelected);
             Button("Exit", Confirm, _exitSelected);
         }
-        else
-        {
-            Vector2 beam = target - source;
-            float angle = MathF.Atan2(beam.Y, beam.X);
-            batch.Draw(pixel, source, null, Laser * 0.24f, angle, new Vector2(0f, 0.5f),
-                new Vector2(beam.Length(), 7f), SpriteEffects.None, 0f);
-            batch.Draw(pixel, source, null, Laser, angle, new Vector2(0f, 0.5f),
-                new Vector2(beam.Length(), 2f), SpriteEffects.None, 0f);
-            Fill(new Rectangle((int)target.X - 3, (int)target.Y - 3, 6, 6), new Color(255, 189, 185));
-        }
 
         batch.End();
 
         void Fill(Rectangle bounds, Color color) => batch.Draw(pixel, bounds, color);
         void Text(string value, float x, float y, Color color, float size) => MenuFont.Draw(batch, font, value, x, y, color, size);
-        void Button(string label, Rectangle bounds, bool active)
+        void Button(string label, Rectangle bounds, bool active, int textInset = 29)
         {
             Fill(bounds, active ? Laser : new Color(57, 73, 86));
             bounds.Inflate(-2, -2);
             Fill(bounds, active ? new Color(57, 39, 55) : Surface);
-            Text(label, bounds.X + 29, bounds.Y + 8, active ? Gold : Color.White, 1.2f);
+            Text(label, bounds.X + textInset, bounds.Y + 8, active ? Gold : Color.White, 1.2f);
         }
     }
 
+
+    private float UpdateAim(float rowCenter, TimeSpan time)
+    {
+        float elapsed = _lastDrawTime is { } previous
+            ? Math.Clamp((float)(time - previous).TotalSeconds, 0f, 0.05f)
+            : 0f;
+        _lastDrawTime = time;
+        float next = MathHelper.Lerp(_aimY ?? rowCenter, rowCenter, 1f - MathF.Exp(-elapsed * 25f));
+        float aimY = MathF.Abs(next - rowCenter) < 0.25f ? rowCenter : next;
+        _aimY = aimY;
+        _viewerAim = MathHelper.Clamp(_viewerAim + elapsed * (_confirmingExit ? 7f : -7f), 0f, 1f);
+        return aimY;
+    }
+
+    private void DrawLaser(SpriteBatch batch, Texture2D pixel, Texture2D glow, Vector2 source, Vector2 target)
+    {
+        // The head-on beam contracts into a bright point at its source.
+        float depth = MathHelper.SmoothStep(0f, 1f, _viewerAim);
+        Vector2 end = Vector2.Lerp(target, source, depth);
+        Vector2 beam = end - source;
+        float length = beam.Length();
+        float angle = MathF.Atan2(beam.Y, beam.X);
+        Vector2 beamOrigin = new(0f, 0.5f);
+
+        batch.Draw(pixel, source, null, Laser * 0.18f, angle, beamOrigin,
+            new Vector2(length, 4f), SpriteEffects.None, 0f);
+        batch.Draw(pixel, source, null, LaserCore * 0.92f, angle, beamOrigin,
+            new Vector2(length, 1.5f), SpriteEffects.None, 0f);
+
+        float radius = MathHelper.Lerp(9f, 45f, depth);
+        batch.Draw(glow, end, null, Laser * MathHelper.Lerp(0.75f, 1f, depth), 0f,
+            glow.Bounds.Center.ToVector2(), 2f * radius / glow.Width, SpriteEffects.None, 0f);
+        float dot = MathHelper.Lerp(3f, 7f, depth);
+        batch.Draw(pixel, end, null, new Color(255, 199, 193), 0f, new Vector2(0.5f),
+            new Vector2(dot), SpriteEffects.None, 0f);
+    }
+
+    // Anchors are in the 192 by 104 pose canvas, independent of the texture's pixel density.
+    private static Vector2 Emitter(PlayerCharacter character) => character switch
+    {
+        PlayerCharacter.Kix => KixMuzzles.Standing,
+        PlayerCharacter.Henny => new(128, 55),
+        PlayerCharacter.Mazo => new(132, 52),
+        PlayerCharacter.Mathilej => new(124, 48),
+        PlayerCharacter.Flart => new(141, 59),
+        PlayerCharacter.Byggmester => new(125, 54.5f),
+        _ => throw new ArgumentOutOfRangeException(nameof(character))
+    };
     private static MenuCommand[] Options(bool hasProgress) => hasProgress ? SavedGameOptions : NewGameOptions;
     private static Rectangle OptionBounds(int index) => new(483, 146 + 63 * index, 354, 51);
     private static Matrix Layout(Point viewport) => Matrix.CreateScale(viewport.X / 960f, viewport.Y / 480f, 1f);

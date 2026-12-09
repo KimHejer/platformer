@@ -13,7 +13,9 @@ public enum SettingsResult
     /// <summary>Close settings and resume play.</summary>
     Resume,
     /// <summary>Exit the game after confirmation.</summary>
-    Quit
+    Quit,
+    /// <summary>Saves the current run while keeping settings open.</summary>
+    SaveGame
 }
 
 /// <summary>Draws category pages and manages settings edits and input capture.</summary>
@@ -47,6 +49,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
     private static readonly Rectangle CharacterTab = new(25, 334, 190, 33);
     private static readonly Rectangle ResumeButton = new(25, 373, 190, 36);
     private static readonly Rectangle QuitButton = new(25, 421, 190, 36);
+    private static readonly Rectangle InGameQuitButton = new(123, 421, 92, 36);
+    private static readonly Rectangle SaveGameButton = new(25, 421, 92, 36);
     private static readonly Rectangle RestoreButton = new(349, 407, 202, 39);
     private static readonly Rectangle SaveButton = new(563, 407, 122, 39);
     private static readonly Rectangle ExitDialog = new(175, 163, 360, 154);
@@ -112,7 +116,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
 
     /// <summary>Handles one frame of input and reports the requested menu action.</summary>
     public SettingsResult Update(KeyboardState keyboard, KeyboardState previous, MouseState mouse,
-        Point viewportPointer, Point viewport)
+        Point viewportPointer, Point viewport, bool inGame = true)
     {
         bool Pressed(Keys key) => keyboard.IsKeyDown(key) && previous.IsKeyUp(key);
         bool mouseDown = mouse.LeftButton == ButtonState.Pressed;
@@ -135,13 +139,15 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             return SettingsResult.StayOpen;
         }
 
-        if (clicked && QuitButton.Contains(pointer))
+        if (clicked && (inGame ? InGameQuitButton : QuitButton).Contains(pointer))
         {
             OpenExitConfirmation();
             return SettingsResult.StayOpen;
         }
         if (clicked && ResumeButton.Contains(pointer))
             return SettingsResult.Resume;
+        if (inGame && clicked && SaveGameButton.Contains(pointer))
+            return SettingsResult.SaveGame;
         if (clicked && CharacterTab.Contains(pointer))
         {
             SelectCategory(Category.Character);
@@ -195,7 +201,7 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
                 _ => Category.Audio
             });
 
-        int focusCount = RowCount + 4;
+        int focusCount = RowCount + (inGame ? 5 : 4);
         if (Pressed(Keys.Up))
             _selected = (_selected + focusCount - 1) % focusCount;
         if (Pressed(Keys.Down))
@@ -255,6 +261,8 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
             return SettingsResult.Resume;
         else if (_selected == RowCount + 3)
             OpenExitConfirmation();
+        else if (inGame && _selected == RowCount + 4)
+            return SettingsResult.SaveGame;
         else if (_category == Category.Controls)
             BeginBinding();
         else if (_category == Category.Display)
@@ -460,7 +468,10 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         Button(RestoreButton, "Restore defaults", _selected == RowCount);
         Button(SaveButton, "Save", _selected == RowCount + 1, primary: true);
         Button(ResumeButton, inGame ? "Resume" : "Back", _selected == RowCount + 2);
-        Button(QuitButton, "Exit game", _selected == RowCount + 3);
+        Button(inGame ? InGameQuitButton : QuitButton, "Exit game", _selected == RowCount + 3,
+            textScale: inGame ? 0.75f : 1f);
+        if (inGame)
+            Button(SaveGameButton, "Save game", _selected == RowCount + 4, textScale: 0.75f);
         string hint = _binding switch
         {
             null => _notice ?? (_category == Category.Display ? "Click a setting or use Left / Right." : ""),
@@ -485,15 +496,16 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
 
         batch.End();
 
-        void Button(Rectangle rect, string label, bool active, bool primary = false)
+        void Button(Rectangle rect, string label, bool active, bool primary = false, float textScale = 1f)
         {
             bool highlighted = active || rect.Contains(_pointer);
             batch.Draw(pixel, rect, highlighted ? Accent : new Color(85, 66, 73));
             Rectangle inside = rect;
             inside.Inflate(-2, -2);
             batch.Draw(pixel, inside, primary ? new Color(31, 78, 75) : highlighted ? Focus : Surface);
-            DrawText(batch, label, rect.Center.X - label.Length * FontWidth / 2, rect.Top + 7,
-                highlighted || primary ? Accent : Color.White);
+            DrawText(batch, label, rect.Center.X - label.Length * FontWidth * textScale / 2f,
+                rect.Center.Y - FontHeight * textScale / 2f + 1f,
+                highlighted || primary ? Accent : Color.White, textScale);
         }
     }
 
@@ -510,6 +522,12 @@ public sealed class SettingsMenu(GameSettings settings, AudioSystem audio, Textu
         float scale = Math.Min(1.35f, Math.Min(viewport.X / (Width + 24f), viewport.Y / (Height + 24f)));
         return Matrix.CreateScale(scale) *
             Matrix.CreateTranslation((viewport.X - Width * scale) / 2f, (viewport.Y - Height * scale) / 2f, 0f);
+    }
+
+    internal void ShowSaveResult(bool saved)
+    {
+        _binding = null;
+        _notice = saved ? "Game saved." : "Could not save the game.";
     }
 
     /// <summary>Releases resources owned by this instance.</summary>

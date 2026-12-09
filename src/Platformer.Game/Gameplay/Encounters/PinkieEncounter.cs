@@ -113,7 +113,8 @@ internal sealed class PinkieEncounter : IDisposable
         const int height = 96;
         Rectangle bed = boss.BedBounds;
         ExitPortal = new LevelTransition(
-            new Rectangle(bed.Center.X - width / 2, bed.Top - height, width, height), targetLevel: null);
+            new Rectangle(bed.Center.X - width / 2, bed.Top - height, width, height),
+            targetLevel: Platformer.Game.Checkpoints.RunProgressStore.FirstLevel);
         _level.LevelTransitions.Add(ExitPortal);
     }
 

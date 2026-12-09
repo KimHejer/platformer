@@ -32,7 +32,9 @@ internal sealed class GameMenus : IDisposable
         _previousMouse = mouse.LeftButton;
         if (SettingsOpen)
         {
-            SettingsResult result = _settingsMenu.Update(keyboard, previous, mouse, pointer, viewport);
+            SettingsResult result = _settingsMenu.Update(keyboard, previous, mouse, pointer, viewport, inGame);
+            if (result == SettingsResult.SaveGame)
+                return MenuCommand.SaveGame;
             if (result != SettingsResult.StayOpen)
             {
                 SettingsOpen = false;
@@ -76,6 +78,8 @@ internal sealed class GameMenus : IDisposable
         _settingsMenu.Open(mouse);
         SettingsOpen = true;
     }
+
+    internal void ShowSaveResult(bool saved) => _settingsMenu.ShowSaveResult(saved);
 
     /// <inheritdoc/>
     public void Dispose() => _settingsMenu.Dispose();

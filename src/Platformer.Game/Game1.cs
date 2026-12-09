@@ -99,11 +99,17 @@ public class Game1 : Microsoft.Xna.Framework.Game
     private float _untilBurstShot;
     private readonly GameSettings _settings = GameSettings.Load();
     private GameMenus _menus = null!;
+    private TiledLabelRenderer _tiledLabels = null!;
     private readonly RunProgressStore _progressStore = new(Path.Combine(AppContext.BaseDirectory, "Content", "Levels"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Platformer", "progress.json"));
     private RunProgressStore.Progress? _savedProgress;
-    private string _currentLevel = RunProgressStore.Tutorial;
+    private string _currentLevel = RunProgressStore.FirstLevel;
     private bool _inGame;
+    private int _deathCount;
+    private Guid _runId = Guid.NewGuid();
+    private bool _level1Complete;
+    private bool _bossComplete;
+    private Texture2D _hudFont = null!;
     private const float CursorChaseDelay = 2f;
     private const float CursorChaseSpeed = 100f;
     private const float CursorWarpRetryDelay = 0.08f;
@@ -146,6 +152,10 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _player.Hurt += () => PlaySound("hit_8bit");
         _player.Died += () =>
         {
+            _deathCount++;
+            _progressStore.LogDeath(_runId, _deathCount, _currentLevel, _character.ToString(),
+                _player.Center, _checkpointManager.ActiveZone?.Center);
+            SaveStatistics();
             _chaseEncounter?.Reset();
             PlaySound("death_8bit");
         };
@@ -183,7 +193,9 @@ public class Game1 : Microsoft.Xna.Framework.Game
         using (var stream = TitleContainer.OpenStream(Path.Combine("Content", "Sprites", "UI", "settings-font.png")))
         {
             var font = Texture2D.FromStream(GraphicsDevice, stream, DefaultColorProcessors.PremultiplyAlpha);
+            _hudFont = font;
             _menus = new GameMenus(_settings, _audio, font, _playerSprites);
+            _tiledLabels = new TiledLabelRenderer(font, _settings);
         }
         _savedProgress = _progressStore.Load();
     }
@@ -208,7 +220,14 @@ public class Game1 : Microsoft.Xna.Framework.Game
             switch (menu)
             {
                 case MenuCommand.Play:
-                    LoadLevel(RunProgressStore.Tutorial);
+                    _deathCount = 0;
+                    _runId = Guid.NewGuid();
+                    _level1Complete = false;
+                    _bossComplete = false;
+                    LoadLevel(RunProgressStore.FirstLevel);
+                    break;
+                case MenuCommand.SaveGame:
+                    _menus.ShowSaveResult(!_player.IsDead && SaveProgress(savePosition: true));
                     break;
                 case MenuCommand.Continue when _savedProgress is { } progress:
                     LoadLevel(progress.Level, progress);
@@ -395,6 +414,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
             if (enemy is Pinkie)
             {
                 _bossEncounter.Update(gameTime, _player, levelBounds);
+                if (enemy.IsDead && !_bossComplete)
+                {
+                    _bossComplete = true;
+                    SaveStatistics();
+                }
                 continue;
             }
 
@@ -793,7 +817,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
     protected override void Draw(GameTime gameTime)
     {
         GraphicsDevice.SetRenderTarget(_gameView);
-        GraphicsDevice.Clear(Color.CornflowerBlue);
+        GraphicsDevice.Clear(_inGame ? _level.TileMap?.BackgroundColor ?? Color.CornflowerBlue : Color.CornflowerBlue);
         if (_inGame)
             DrawWorld(gameTime);
         _menus.Draw(_spriteBatch, _pixel, _checkpointGlowTexture, GameViewSize, _inGame,
@@ -825,6 +849,7 @@ public class Game1 : Microsoft.Xna.Framework.Game
         Color tileGlow = glowColor * MathHelper.Lerp(0.40f, 0.56f, pulse);
         tileGlow.A = (byte)MathHelper.Lerp(70f, 90f, pulse);
         _tiledRenderer?.Draw(_spriteBatch, foreground: false, _camera.Position, viewportSize, activeCheckpoint);
+        _tiledLabels.Draw(_spriteBatch, _pixel, _level.TileMap, _camera.Position, viewportSize);
 
         foreach (CheckpointZone checkpoint in _level.Checkpoints)
         {
@@ -1062,6 +1087,12 @@ public class Game1 : Microsoft.Xna.Framework.Game
 
         _bossEncounter.DrawHud(_spriteBatch, _pixel, viewportSize.X,
             _menus.SettingsOpen ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds);
+        string deaths = $"Deaths: {_deathCount}";
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        _spriteBatch.Draw(_pixel, new Rectangle(20, 20, deaths.Length * MenuFont.GlyphWidth * 2 + 24, 60),
+            new Color(16, 19, 29) * 0.85f);
+        MenuFont.Draw(_spriteBatch, _hudFont, deaths, 32, 26, Color.White, 2f);
+        _spriteBatch.End();
     }
 
     private void ConfigureDisplay()
@@ -1259,6 +1290,13 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _chaseEncounter?.Dispose();
         _level = nextLevel;
         _currentLevel = filename;
+        if (progress is not null)
+        {
+            _deathCount = Math.Max(0, progress.DeathCount);
+            _runId = progress.RunId ?? Guid.NewGuid();
+            _level1Complete = progress.Level1Complete;
+            _bossComplete = progress.BossComplete;
+        }
         _audio.PlayMusic(_level.Music);
 
         InitializeEncounters();
@@ -1270,8 +1308,15 @@ public class Game1 : Microsoft.Xna.Framework.Game
         _checkpointManager = new CheckpointManager(_level.SpawnPosition);
         if (progress is { X: float x, Y: float y } &&
             _level.Checkpoints.Find(zone => zone.Center == new Vector2(x, y)) is { } checkpoint)
-            _checkpointManager.SetCheckpoint(checkpoint, Math.Clamp(progress.Health, 1, _player.Health.Max));
+            _checkpointManager.SetCheckpoint(checkpoint, Math.Clamp(progress.CheckpointHealth ?? progress.Health, 1, _player.Health.Max));
         _checkpointManager.Respawn(_player);
+        if (progress is { PlayerX: float savedX, PlayerY: float savedY } &&
+            float.IsFinite(savedX) && float.IsFinite(savedY) &&
+            savedX > -Player.Width && savedX < _level.Width && savedY < _level.Height)
+        {
+            _player.Respawn(new Vector2(savedX, savedY));
+            _player.Health.Restore(Math.Clamp(progress.Health, 1, _player.Health.Max));
+        }
 
         _projectileManager.Clear();
         _rifle.Reset();
@@ -1297,14 +1342,30 @@ public class Game1 : Microsoft.Xna.Framework.Game
             _level.CameraBounds.Y
         );
         _inGame = true;
-        SaveProgress();
+        if (progress is null)
+            SaveProgress();
     }
 
-    private void SaveProgress()
+    private bool SaveProgress(bool savePosition = false)
     {
         Vector2? center = _checkpointManager.ActiveZone?.Center;
-        _savedProgress = new RunProgressStore.Progress(_currentLevel, center?.X, center?.Y, _player.Health.Current);
-        _progressStore.Save(_currentLevel, center, _player.Health.Current);
+        Vector2? position = savePosition ? _player.Position : null;
+        var progress = new RunProgressStore.Progress(_currentLevel, center?.X, center?.Y, _player.Health.Current,
+            position?.X, position?.Y, _checkpointManager.SavedHealth, _deathCount, _level1Complete, _bossComplete, _runId);
+        if (!_progressStore.Save(progress))
+            return false;
+        _savedProgress = progress;
+        return true;
+    }
+
+    private void SaveStatistics()
+    {
+        if (_savedProgress is { } saved)
+        {
+            var updated = saved with { DeathCount = _deathCount, Level1Complete = _level1Complete, BossComplete = _bossComplete, RunId = _runId };
+            if (_progressStore.Save(updated))
+                _savedProgress = updated;
+        }
     }
 
     private bool TryLevelTransition()
@@ -1314,7 +1375,11 @@ public class Game1 : Microsoft.Xna.Framework.Game
             if (transition.IsTriggered(_player.Hitbox))
             {
                 if (transition.TargetLevel is { } targetLevel)
+                {
+                    if (_currentLevel == RunProgressStore.FirstLevel && targetLevel == "boss_01.json")
+                        _level1Complete = true;
                     LoadLevel(targetLevel);
+                }
                 else
                     Exit();
                 return true;

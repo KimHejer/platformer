@@ -108,6 +108,8 @@ public sealed class TiledMapData
     public int TileWidth { get; private init; }
     /// <summary>Gets the tile height in pixels.</summary>
     public int TileHeight { get; private init; }
+    /// <summary>Gets the map's authored backdrop color, if supplied.</summary>
+    public Color? BackgroundColor { get; private init; }
 
     /// <summary>Gets the atlas references used by the map.</summary>
     public List<Tileset> Tilesets { get; } = new();
@@ -115,6 +117,8 @@ public sealed class TiledMapData
     public List<TileLayer> Layers { get; } = new();
     /// <summary>Gets the authored objects for the level or map.</summary>
     public List<MapObject> Objects { get; } = new();
+    internal List<Label> Labels { get; } = new();
+    internal sealed record Label(Vector2 Position, string Text, int PixelSize);
 
     /// <summary>Gets the collision categories keyed by global tile ID.</summary>
     public Dictionary<uint, string> CollisionTypes { get; } = new();
@@ -147,7 +151,8 @@ public sealed class TiledMapData
             Width = (int)map.Attribute("width")!,
             Height = (int)map.Attribute("height")!,
             TileWidth = (int)map.Attribute("tilewidth")!,
-            TileHeight = (int)map.Attribute("tileheight")!
+            TileHeight = (int)map.Attribute("tileheight")!,
+            BackgroundColor = ReadBackgroundColor((string?)map.Attribute("backgroundcolor"))
         };
 
         string directory = Path.GetDirectoryName(
@@ -373,6 +378,18 @@ public sealed class TiledMapData
         {
             foreach (XElement obj in group.Elements("object"))
             {
+                if (obj.Element("text") is { } label)
+                {
+                    if ((string?)group.Attribute("visible") != "0" && (string?)obj.Attribute("visible") != "0")
+                    {
+                        Vector2 position = new(
+                            ((float?)obj.Attribute("x") ?? 0) + ((float?)group.Attribute("offsetx") ?? 0),
+                            ((float?)obj.Attribute("y") ?? 0) + ((float?)group.Attribute("offsety") ?? 0));
+                        result.Labels.Add(new Label(position, label.Value, (int?)label.Attribute("pixelsize") ?? 16));
+                    }
+                    continue;
+                }
+
                 var properties = new Dictionary<string, string>();
 
                 foreach (XElement property in
@@ -413,6 +430,16 @@ public sealed class TiledMapData
         }
 
         return result;
+    }
+
+    private static Color? ReadBackgroundColor(string? value)
+    {
+        if (value is null || value.Length is not (7 or 9) || value[0] != '#' ||
+            !uint.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color))
+            return null;
+
+        return new Color((byte)(color >> 16), (byte)(color >> 8), (byte)color,
+            value.Length == 9 ? (byte)(color >> 24) : byte.MaxValue);
     }
 
     /// <summary>Finds the atlas that owns the global tile ID.</summary>

@@ -1,6 +1,7 @@
 
 using Microsoft.Xna.Framework;
 using Platformer.Game.Checkpoints;
+using Platformer.Game.Entities.Enemies;
 using Platformer.Game.Gameplay.Interactables;
 using Platformer.Game.World.Transitions;
 using Platformer.Game.World.Platforms;
@@ -98,6 +99,16 @@ public static class TiledGameplayBuilder
                     }
                 }
             }
+        }
+
+        foreach (TiledMapData.MapObject obj in map.Objects)
+        {
+            if (obj.Type != "StationaryEnemy")
+                continue;
+
+            level.Enemies.Add(new StationaryEnemy(new Vector2(obj.X, obj.Y), (int)obj.Width, (int)obj.Height,
+                (int)obj.GetFloat("health", 100), (int)obj.GetFloat("damage", 20), obj.GetString("sprite"),
+                bool.TryParse(obj.GetString("respawn"), out bool respawn) && respawn));
         }
 
         AddMovingPlatforms(map, level, factory);

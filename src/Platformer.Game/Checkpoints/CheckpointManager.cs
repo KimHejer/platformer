@@ -9,6 +9,7 @@ public class CheckpointManager(Vector2 initialSpawn)
 {
     private readonly HashSet<CheckpointZone> _touching = new();
     private int? _savedHealth;
+    internal int? SavedHealth => _savedHealth;
 
     /// <summary>Gets the active checkpoint, if one has been triggered.</summary>
     public CheckpointZone? ActiveZone { get; private set; }

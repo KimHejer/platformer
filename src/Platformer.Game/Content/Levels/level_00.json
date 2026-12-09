@@ -1,12 +1,90 @@
 {
   "name": "Tutorial - Movement",
   "music": "tutorial",
-  "tileMap": "Tutorial.tmx",
-  "width": 5120,
-  "height": 1280,
+  "width": 2800,
+  "height": 900,
   "spawn": {
-    "x": 80,
-    "y": 1124
+    "x": 65,
+    "y": 730
   },
-  "objects": []
+  "objects": [
+    {
+      "type": "solidPlatform",
+      "x": 0,
+      "y": 790,
+      "width": 240,
+      "height": 30
+    },
+    {
+      "type": "solidPlatform",
+      "x": 310,
+      "y": 700,
+      "width": 160,
+      "height": 24
+    },
+    {
+      "type": "softPlatform",
+      "x": 550,
+      "y": 570,
+      "width": 150,
+      "height": 16
+    },
+    {
+      "type": "solidPlatform",
+      "x": 810,
+      "y": 210,
+      "width": 140,
+      "height": 24
+    },
+    {
+      "type": "solidPlatform",
+      "x": 1110,
+      "y": 125,
+      "width": 170,
+      "height": 24
+    },
+    {
+      "type": "solidPlatform",
+      "x": 1360,
+      "y": 260,
+      "width": 1440,
+      "height": 40
+    },
+    {
+      "type": "spike",
+      "x": 240,
+      "y": 818,
+      "width": 32,
+      "height": 32,
+      "direction": "up",
+      "count": 42
+    },
+    {
+      "type": "enemy",
+      "enemyType": "stationary",
+      "sprite": "BearCub",
+      "x": 1820,
+      "y": 202,
+      "width": 38,
+      "height": 42,
+      "health": 80,
+      "damage": 20,
+      "respawnAble": true
+    },
+    {
+      "type": "checkpoint",
+      "x": 1490,
+      "y": 200,
+      "radius": 85
+    },
+    {
+      "type": "levelTransition",
+      "x": 2670,
+      "y": 180,
+      "width": 60,
+      "height": 80,
+      "targetLevel": "level_01.json",
+      "appearance": "door"
+    }
+  ]
 }
